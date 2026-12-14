@@ -1,0 +1,119 @@
+name: Isolated 0.11.15 installer reproduction
+on:
+  push:
+    branches: ['diagnostics/01115-installer']
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-test-db
+          MYSQL_DATABASE: studio_test
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mysqli, zip, openssl, gd, imagick, mbstring, curl
+          tools: wp-cli
+          coverage: none
+      - name: Download and verify original signed packages
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/studio-repro" build/install-repro
+          cd "$RUNNER_TEMP/studio-repro"
+          for v in 0.11.12 0.11.15; do
+            curl --fail --location --retry 2 "https://github.com/m1citylad-lgtm/smutty-studio/releases/download/v$v/smutty-bear-studio-$v.zip" -o "$v.zip"
+          done
+          printf '%s\n' '6dcdd1c1a10845e5cfa60f42a87514d304e102d0c3a04e205b93894dd665708d  0.11.12.zip' '9e841d61d5cc1362a82e7116accfafb5c9c2d32cf75eb82c21cd801944134e68  0.11.15.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile,json,hashlib
+          for v in ('0.11.12','0.11.15'):
+              with zipfile.ZipFile(v+'.zip') as z:
+                  assert z.testzip() is None
+                  p='smutty-bear-studio/'
+                  m=json.loads(z.read(p+'release.json'))
+                  assert m['version']==v
+                  assert z.read(p+'release.sig').strip()
+                  for name,h in m['files'].items():
+                      assert hashlib.sha256(z.read(p+name)).hexdigest()==h,name
+                  print('PACKAGE',v,'key',m.get('key_id'),'files',len(m['files']),'all hashes match; signature present')
+          PY
+      - name: Prepare disposable WordPress site
+        shell: bash
+        run: |
+          set -euxo pipefail
+          D="$RUNNER_TEMP/studio-repro"
+          mkdir "$D/wp"
+          if ! wp core download --version=7.1.4 --path="$D/wp"; then
+            echo 'Exact live WordPress 7.1.4 unavailable; using explicitly reported available WordPress version.'
+            rm -rf "$D/wp"
+            mkdir "$D/wp"
+            wp core download --path="$D/wp"
+          fi
+          cd "$D/wp"
+          wp config create --dbname=studio_test --dbuser=root --dbpass=disposable-test-db --dbhost=127.0.0.1:3306
+          wp config set WP_DEBUG true --raw
+          wp config set WP_DEBUG_LOG "$D/php-debug.log"
+          wp config set WP_DEBUG_DISPLAY false --raw
+          wp config set DISABLE_WP_CRON true --raw
+          wp config set FS_METHOD direct
+          wp core install --url=http://127.0.0.1:8765 --title='Disposable Studio Repro' --admin_user=fixtureadmin --admin_password=isolated-fixture-admin --admin_email=fixture@example.invalid --skip-email
+          unzip -q "$D/0.11.12.zip" -d wp-content/plugins
+          wp plugin activate smutty-bear-studio
+          wp eval 'SBS_Auth::set_password("isolated-studio-password"); echo "BASELINE ".SBS_VERSION." DB ".get_option("sbs_db_version")." PHP ".PHP_VERSION." WP ".$GLOBALS["wp_version"].PHP_EOL; $v=SBS_Updater::verify_package(getenv("RUNNER_TEMP")."/studio-repro/0.11.15.zip"); if(is_wp_error($v)){throw new RuntimeException($v->get_error_message());} echo "SIGNED VERIFICATION PASSED ".json_encode(array("version"=>$v["version"],"key_id"=>$v["key_id"])).PHP_EOL;'
+          wp eval 'file_put_contents(SBS_Storage::base_dir()."/fixture-preserve.txt","unchanged"); update_option("sbs_repro_fixture","preserve");'
+      - name: Exercise real authenticated REST upload and capture failure
+        shell: bash
+        run: |
+          set -euxo pipefail
+          D="$RUNNER_TEMP/studio-repro"
+          cd "$D/wp"
+          php -d upload_max_filesize=32M -d post_max_size=40M -d memory_limit=256M -d log_errors=1 -d error_log="$D/php-server-error.log" -S 127.0.0.1:8765 -t "$D/wp" >"$D/http-server.log" 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:8765/ >/dev/null; then break; fi; sleep 1; done
+          U='http://127.0.0.1:8765/index.php?rest_route=/smutty-bear/v1'
+          curl -fsS -c "$D/cookies" -b "$D/cookies" -H 'X-SBS-Request: studio' -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:8765' -d '{"password":"isolated-studio-password","adult_confirmed":true}' "$U/auth/login" >"$D/login.json"
+          curl -fsS -c "$D/cookies" -b "$D/cookies" -H 'X-SBS-Request: studio' -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:8765' -d '{"password":"isolated-studio-password"}' "$U/updates/unlock" >"$D/unlock.json"
+          python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x["authorized"] and x["installed_version"]=="0.11.12"' "$D/unlock.json"
+          curl -sS -c "$D/cookies" -b "$D/cookies" -H 'X-SBS-Request: studio' -H 'Origin: http://127.0.0.1:8765' -F "release_zip=@$D/0.11.15.zip;filename=smutty-bear-studio-0.11.15.zip;type=application/zip" -D "$D/response-headers.txt" -o "$D/response.txt" -w 'INSTALL_HTTP=%{http_code}\n' "$U/updates/install-upload"
+          head -c 2000 "$D/response.txt"; echo
+          curl -sS -b "$D/cookies" "$U/updates/status" >"$D/after.json"
+          cat "$D/after.json"; echo
+          wp plugin list --fields=name,status,version
+          wp eval 'echo "AFTER ".SBS_VERSION." DB ".get_option("sbs_db_version").PHP_EOL; if(get_option("sbs_repro_fixture")!=="preserve"||file_get_contents(SBS_Storage::base_dir()."/fixture-preserve.txt")!=="unchanged"){throw new RuntimeException("Fixture changed");} echo "Fixture preserved".PHP_EOL;'
+          python3 - "$D/response.txt" "$D/after.json" <<'PY'
+          import json,sys
+          a=json.load(open(sys.argv[1])); b=json.load(open(sys.argv[2]))
+          assert a.get('installed') is True and b.get('installed_version')=='0.11.15',(a,b)
+          assert any('0.11.12' in k['name'] for k in b.get('backups',[])),b
+          print('REAL REST INSTALL SUCCESS; known baseline backup retained')
+          PY
+      - name: Preserve isolated diagnostics
+        if: always()
+        shell: bash
+        run: |
+          D="$RUNNER_TEMP/studio-repro"
+          mkdir -p build/install-repro
+          for f in php-debug.log php-server-error.log http-server.log response.txt after.json; do
+            if test -f "$D/$f"; then
+              cp "$D/$f" build/install-repro/
+              echo "=== $f ==="
+              tail -c 18000 "$D/$f"
+              echo
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-install-diagnostics
+          path: build/install-repro/
