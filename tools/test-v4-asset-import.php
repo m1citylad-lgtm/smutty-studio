@@ -58,6 +58,11 @@ try {
         }
         check(!SBS_V4_Asset_Import::active(), 'installation does not activate implicitly');
         check(SBS_V4_Asset_Import::activate() === array('active' => true), 'complete verified activation');
+        $GLOBALS['test_salt'] = 'new-test-secret';
+        check(!SBS_V4_Asset_Import::active(), 'key change invalidates activation');
+        check(SBS_V4_Asset_Import::read('index.html') === false, 'old encrypted bytes denied under new key');
+        $GLOBALS['test_salt'] = 'isolated-test-only-secret';
+        check(SBS_V4_Asset_Import::active(), 'restored original key restores verified activation');
         echo "Real private package round trip passed for all 17 assets.\n";
     } else {
         echo "Private payload not available in public CI; real-package round trip is a separate gate.\n";
