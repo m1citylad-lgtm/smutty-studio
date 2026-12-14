@@ -142,6 +142,7 @@ final class SBS_Updater
         if (is_wp_error($backup)) {
             return $backup;
         }
+        require_once ABSPATH . 'wp-admin/includes/file.php';
         require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
         require_once ABSPATH . 'wp-admin/includes/plugin.php';
         $skin = new Automatic_Upgrader_Skin();
@@ -545,6 +546,7 @@ final class SBS_Updater
         if (!is_readable($path)) {
             return false;
         }
+        require_once ABSPATH . 'wp-admin/includes/file.php';
         require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
         $upgrader = new Plugin_Upgrader(new Automatic_Upgrader_Skin());
         return $upgrader->install($path, array('overwrite_package' => true));
