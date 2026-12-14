@@ -55,9 +55,38 @@ const calls=[],errors=[];let downloads=0,libraryGate=null,uploadFailures=0,decod
  await page.locator('#sbs-mu-import').click();await page.waitForFunction(()=>document.getElementById('sbs-mu-gallery-status').textContent.includes('photo or artwork could not be loaded'));const uploadsAfterDecode=calls.filter(c=>c.url.endsWith('/upload')).length;await page.locator('#sbs-mu-import').click();await page.locator('#sbs-mu-cal-dialog').waitFor({state:'visible'});assert.equal(calls.filter(c=>c.url.endsWith('/upload')).length,uploadsAfterDecode,'Decode retry uploaded another photo');assert.equal(uploadsAfterDecode,uploadsBefore+2);assert.match(await page.locator('#sbs-mu-cal-status').textContent(),/Photo loaded/);assert.match(await page.locator('#sbs-mu-cal-file').textContent(),/white-shirt.png/);
  await page.locator('#sbs-mu-cal-name').fill('Saved white shirt');await page.locator('#sbs-mu-cal-review').check();await page.locator('#sbs-mu-cal-save').click();await page.waitForFunction(()=>document.getElementById('sbs-mu-template-label').textContent==='Saved white shirt');await page.locator('#sbs-mu-choose').click();await page.getByRole('button',{name:'Saved white shirt',exact:true}).click();if(!await page.locator('#sbs-mu-advanced').evaluate(e=>e.open))await page.locator('#sbs-mu-advanced > summary').click();await page.locator('#sbs-mu-calibrate').click();await page.locator('#sbs-mu-cal-dialog').waitFor({state:'visible'});assert.equal(await page.locator('#sbs-mu-cal-name').inputValue(),'Saved white shirt');await page.locator('#sbs-mu-cal-cancel').click();
  console.log('Calibration accessibility: explicit import/progress/retry, saved PNG reuse, one-pixel brush, bounded smart previews, undo/redo, re-auto-select, 225% zoom, safe pan/pinch and responsive dialog passed.');
+ // Render the actual V4 PHP panel with test-only WordPress stubs and dummy private files.
+ const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'sbs-v4-ui-'));
+ let v4Panel;
+ try {
+   fs.mkdirSync(path.join(temp,'public','wp'),{recursive:true});
+   fs.mkdirSync(path.join(temp,'private'));
+   for(const file of ['index.html','studio.js'])fs.writeFileSync(path.join(temp,'private',file),'fixture');
+   const php=String.raw`
+     $root=$argv[1]; define('ABSPATH',$root.'/public/wp/'); define('SBS_V4_DATA_DIR',$root.'/private');
+     $_SERVER['DOCUMENT_ROOT']=$root.'/public';
+     function wp_normalize_path($p){return str_replace(chr(92),'/',$p);}
+     function home_url($p){return 'https://studio.test'.$p;}
+     function add_query_arg($k,$v,$u){return $u.'?'.rawurlencode($k).'='.rawurlencode($v);}
+     function esc_url($u){return htmlspecialchars($u,ENT_QUOTES,'UTF-8');}
+     class SBS_Auth {public static $authenticated=true; public static function is_authenticated(){return self::$authenticated;}}
+     class SBS_Plugin {public static function studio_slug(){return 'studio';}}
+     require $argv[2];
+     if($argv[3]==='logged-out'){SBS_Auth::$authenticated=false;}
+     SBS_Mockups_V4::render();
+`;
+   const args=['-r',php,temp,path.join(__dirname,'..','includes','class-sbs-mockups-v4.php')];
+   const render=state=>require('node:child_process').execFileSync('php',[...args,state],{encoding:'utf8'});
+   v4Panel=render('logged-in');
+   assert.match(v4Panel,/iframe/,'Authenticated V4 frame missing');
+   assert.doesNotMatch(render('logged-out'),/<iframe/,'Logged-out shell exposed V4 frame');
+   fs.unlinkSync(path.join(temp,'private','studio.js'));
+   assert.match(render('logged-in'),/awaiting its protected asset installation/,'Missing assets should fail closed');
+ } finally {fs.rmSync(temp,{recursive:true,force:true});}
+ await page.route('https://studio.test/studio/?sbs_v4=index.html',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main aria-label="Test V4 frame">V4 frame fixture</main></body></html>'}));
  // Exercise the real top-level template hierarchy and production navigation handler.
- let layout=read('templates/studio.php');for(let pass=0;pass<4;pass++)layout=layout.replace(/<\?php (?:include|require) SBS_PLUGIN_DIR \. '([^']+)'; \?>/g,(_,file)=>read(file));layout=layout.replace(/<\?php[\s\S]*?\?>/g,'').replace('data-rest=""','data-rest="https://studio.test/api/"').replace('data-authenticated=""','data-authenticated="1"').replace('data-finishing-csrf=""','data-finishing-csrf="test"');
+ let layout=read('templates/studio.php');const marker='<?php SBS_Mockups_V4::render(); ?>';assert.ok(layout.includes(marker),'V4 panel is not wired into the real shell');layout=layout.replace(marker,v4Panel);for(let pass=0;pass<4;pass++)layout=layout.replace(/<\?php (?:include|require) SBS_PLUGIN_DIR \. '([^']+)'; \?>/g,(_,file)=>read(file));layout=layout.replace(/<\?php[\s\S]*?\?>/g,'').replace('data-rest=""','data-rest="https://studio.test/api/"').replace('data-authenticated=""','data-authenticated="1"').replace('data-finishing-csrf=""','data-finishing-csrf="test"');
  const navigation=read('assets/js/studio.js').match(/    function bindPrimaryTabs\(\) \{[\s\S]*?\n    \}\n/)[0];layout=layout.replace('</head>',styles+'<style>#sbs-login{display:none}</style></head>').replace('</body>','<script>const el=id=>document.getElementById(id);let freestyle=null;'+navigation+'bindPrimaryTabs();</script><script>'+read('assets/js/photo-math.js')+'</script><script>'+read('assets/js/photo-mockups.js')+'</script></body>');
- await page.route('https://studio.test/layout',r=>r.fulfill({contentType:'text/html',body:layout}));await page.goto('https://studio.test/layout');await page.locator('[data-primary-tab="mockups"]').click();assert.equal(await page.locator('#sbs-photo-mockups').isVisible(),true,'Real navigation hid Mock-ups');assert.equal(await page.locator('#sbs-photo-mockups').evaluate(e=>e.closest('#sbs-character-area')===null),true,'Mock-ups is nested in Characters');await page.locator('[data-primary-tab="finishing"]').click();assert.equal(await page.locator('#sbs-photo-mockups').isVisible(),false);await page.locator('[data-primary-tab="mockups"]').click();assert.equal(await page.locator('#sbs-photo-download').isVisible(),true);await page.screenshot({path:'build/ui-check/mockups-full-layout.png',fullPage:true});
+ await page.route('https://studio.test/layout',r=>r.fulfill({contentType:'text/html',body:layout}));await page.goto('https://studio.test/layout');await page.locator('[data-primary-tab="mockups"]').click();assert.equal(await page.locator('#sbs-mockups-v4').isVisible(),true,'Real navigation hid Mock-ups');assert.equal(await page.locator('#sbs-mockups-v4').evaluate(e=>e.closest('#sbs-character-area')===null),true,'Mock-ups is nested in Characters');await page.locator('[data-primary-tab="finishing"]').click();assert.equal(await page.locator('#sbs-mockups-v4').isVisible(),false);await page.locator('[data-primary-tab="mockups"]').click();assert.equal(await page.locator('#sbs-mockups-v4 iframe').isVisible(),true);await page.frameLocator('#sbs-mockups-v4 iframe').getByRole('main').waitFor({state:'visible'});assert.equal(await page.locator('#sbs-photo-mockups').count(),0,'Obsolete photo workspace still rendered');await page.screenshot({path:'build/ui-check/mockups-full-layout.png',fullPage:true});console.log('V4 shell: real PHP panel, logged-out and missing-assets rendering, navigation and frame fixture passed. Hosted authentication and real private renderer remain separate deployment gates.');
  assert.deepEqual(errors,[]);console.log('Mock-ups UI: 2-column gallery, five templates, live artwork search, recolour after placement, ratio PNG downloads, no automatic download/AI call, nine anchors, expansion, mask tools, reload and high-zoom layout passed.');
  }catch(e){if(page){fs.mkdirSync('build/ui-check',{recursive:true});await page.screenshot({path:'build/ui-check/mockups-failure.png',fullPage:true});}throw e;}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
