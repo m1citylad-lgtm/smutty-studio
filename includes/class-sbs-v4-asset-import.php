@@ -138,11 +138,30 @@ final class SBS_V4_Asset_Import
         return true;
     }
 
+    public static function active()
+    {
+        return get_option('sbs_v4_verified_asset_set', '') === self::SET && self::complete();
+    }
+
+    public static function activate()
+    {
+        foreach (self::inventory(true) as $file) {
+            if (!$file['verified']) {
+                return new WP_Error('v4_incomplete', 'Every asset must pass verification before activation.', array('status' => 409));
+            }
+        }
+        update_option('sbs_v4_verified_asset_set', self::SET, false);
+        return rest_ensure_response(array('active' => self::active()));
+    }
+
     public static function register()
     {
         // Existing update privilege includes the same-origin request check.
         register_rest_route('smutty-bear/v1', '/mockups-v4/import-status', array(
             'methods' => 'GET', 'callback' => array(__CLASS__, 'status'),
+            'permission_callback' => array('SBS_REST', 'update_permission')));
+        register_rest_route('smutty-bear/v1', '/mockups-v4/activate', array(
+            'methods' => 'POST', 'callback' => array(__CLASS__, 'activate'),
             'permission_callback' => array('SBS_REST', 'update_permission')));
         register_rest_route('smutty-bear/v1', '/mockups-v4/import-file', array(
             'methods' => 'POST', 'callback' => array(__CLASS__, 'upload'),
@@ -151,7 +170,7 @@ final class SBS_V4_Asset_Import
 
     public static function status()
     {
-        return rest_ensure_response(array('set' => self::SET, 'files' => self::inventory(true)));
+        return rest_ensure_response(array('set' => self::SET, 'files' => self::inventory(true), 'active' => self::active()));
     }
 
     public static function upload($request)
