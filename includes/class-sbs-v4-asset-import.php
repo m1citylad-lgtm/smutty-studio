@@ -150,9 +150,14 @@ final class SBS_V4_Asset_Import
         return true;
     }
 
+    private static function activation_marker()
+    {
+        return self::SET . ':' . hash_hmac('sha256', 'sbs-v4-verified-activation', self::key());
+    }
+
     public static function active()
     {
-        return get_option('sbs_v4_verified_asset_set', '') === self::SET && self::complete();
+        return get_option('sbs_v4_verified_asset_set', '') === self::activation_marker() && self::complete();
     }
 
     public static function activate()
@@ -162,7 +167,7 @@ final class SBS_V4_Asset_Import
                 return new WP_Error('v4_incomplete', 'Every asset must pass verification before activation.', array('status' => 409));
             }
         }
-        update_option('sbs_v4_verified_asset_set', self::SET, false);
+        update_option('sbs_v4_verified_asset_set', self::activation_marker(), false);
         return rest_ensure_response(array('active' => self::active()));
     }
 
@@ -182,7 +187,10 @@ final class SBS_V4_Asset_Import
 
     public static function status()
     {
-        return rest_ensure_response(array('set' => self::SET, 'files' => self::inventory(true), 'active' => self::active()));
+        $files = self::inventory(true);
+        $verified = true;
+        foreach ($files as $file) { if (!$file['verified']) { $verified = false; break; } }
+        return rest_ensure_response(array('set' => self::SET, 'files' => $files, 'active' => $verified && self::active()));
     }
 
     public static function upload($request)
