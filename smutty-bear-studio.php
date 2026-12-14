@@ -46,6 +46,8 @@ require_once SBS_PLUGIN_DIR . 'includes/class-sbs-google-drive.php';
 require_once SBS_PLUGIN_DIR . 'includes/class-sbs-finishing-catalogue.php';
 require_once SBS_PLUGIN_DIR . 'includes/class-sbs-admin.php';
 require_once SBS_PLUGIN_DIR . 'includes/class-sbs-plugin.php';
+require_once SBS_PLUGIN_DIR . 'includes/class-sbs-mockups-v4.php';
+SBS_Mockups_V4::boot();
 
 register_activation_hook(__FILE__, array('SBS_Plugin', 'activate'));
 register_deactivation_hook(__FILE__, array('SBS_Plugin', 'deactivate'));
