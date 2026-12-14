@@ -142,6 +142,7 @@ final class SBS_Updater
         if (is_wp_error($backup)) {
             return $backup;
         }
+        require_once ABSPATH . 'wp-admin/includes/file.php';
         require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
         require_once ABSPATH . 'wp-admin/includes/plugin.php';
         $skin = new Automatic_Upgrader_Skin();
@@ -545,6 +546,7 @@ final class SBS_Updater
         if (!is_readable($path)) {
             return false;
         }
+        require_once ABSPATH . 'wp-admin/includes/file.php';
         require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
         $upgrader = new Plugin_Upgrader(new Automatic_Upgrader_Skin());
         return $upgrader->install($path, array('overwrite_package' => true));
@@ -578,6 +580,10 @@ final class SBS_Updater
     {
         $backups = self::backups();
         foreach (array_slice($backups, 3) as $backup) {
+            // Recovery archives are retained independently of normal rotating backups.
+            if (preg_match('/^smutty-bear-studio-0\.11\.14-20261214-(211133|211303)\.zip$/D', $backup['name'])) {
+                continue;
+            }
             @unlink(SBS_Storage::base_dir() . '/updates/backups/' . $backup['name']);
         }
     }
