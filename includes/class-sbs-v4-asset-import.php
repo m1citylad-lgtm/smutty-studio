@@ -47,22 +47,32 @@ final class SBS_V4_Asset_Import
             && hash_equals(self::FILES[$name][1], hash('sha256', $bytes));
     }
 
-    public static function seal($name, $bytes)
+    private static function encrypt($name, $bytes)
     {
-        if (!self::valid($name, $bytes) || !function_exists('openssl_encrypt')) { return false; }
+        if (!function_exists('openssl_encrypt')) { return false; }
         $nonce = random_bytes(12);
         $tag = '';
         $cipher = openssl_encrypt($bytes, 'aes-256-gcm', self::key(), OPENSSL_RAW_DATA, $nonce, $tag, self::SET . ':' . $name, 16);
         return is_string($cipher) && strlen($tag) === 16 ? 'SBV4' . $nonce . $tag . $cipher : false;
     }
 
+    private static function decrypt($name, $blob)
+    {
+        if (!is_string($blob) || strlen($blob) < 32 || substr($blob, 0, 4) !== 'SBV4' || !function_exists('openssl_decrypt')) { return false; }
+        return openssl_decrypt(substr($blob, 32), 'aes-256-gcm', self::key(), OPENSSL_RAW_DATA,
+            substr($blob, 4, 12), substr($blob, 16, 16), self::SET . ':' . $name);
+    }
+
+    public static function seal($name, $bytes)
+    {
+        return self::valid($name, $bytes) ? self::encrypt($name, $bytes) : false;
+    }
+
     public static function unseal($name, $blob)
     {
         if (!is_string($name) || !isset(self::FILES[$name]) || !is_string($blob)
-            || strlen($blob) !== self::FILES[$name][0] + 32 || substr($blob, 0, 4) !== 'SBV4'
-            || !function_exists('openssl_decrypt')) { return false; }
-        $bytes = openssl_decrypt(substr($blob, 32), 'aes-256-gcm', self::key(), OPENSSL_RAW_DATA,
-            substr($blob, 4, 12), substr($blob, 16, 16), self::SET . ':' . $name);
+            || strlen($blob) !== self::FILES[$name][0] + 32) { return false; }
+        $bytes = self::decrypt($name, $blob);
         return self::valid($name, $bytes) ? $bytes : false;
     }
 
@@ -115,6 +125,8 @@ final class SBS_V4_Asset_Import
         $written = fwrite($fp, $blob);
         fclose($fp);
         if ($written !== strlen($blob) || !@rename($temp, $path)) { @unlink($temp); return false; }
+        unset($blob);
+        clearstatcache(true, $path);
         return self::read($name) !== false;
     }
 
