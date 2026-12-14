@@ -111,20 +111,21 @@ final class SBS_Mockups_V4
     {
         echo '<section class="sbs-panel sbs-tools" data-panel="mockups" id="sbs-mockups-v4" aria-label="Mock-ups">';
         if (SBS_Auth::is_authenticated()) {
-            if ((class_exists('SBS_V4_Asset_Import') && SBS_V4_Asset_Import::active()) || (self::file('index.html') && self::file('studio.js'))) {
+            $ready = (class_exists('SBS_V4_Asset_Import') && SBS_V4_Asset_Import::active()) || (self::file('index.html') && self::file('studio.js'));
+            if ($ready) {
                 $url = add_query_arg('sbs_v4', 'index.html', home_url('/' . SBS_Plugin::studio_slug() . '/'));
                 echo '<iframe title="Smutty Bear layered mock-up studio" loading="lazy" src="' . esc_url($url) . '" style="display:block;width:100%;height:calc(100dvh - 140px);min-height:760px;border:0;" referrerpolicy="same-origin"></iframe>';
             } else {
                 echo '<p role="status">The V4 mock-up workspace is awaiting its protected asset installation. Other Studio workspaces are unchanged.</p>';
-                if (class_exists('SBS_V4_Asset_Import') && SBS_Auth::is_update_authenticated()) {
-                    echo '<div id="sbs-v4-import" class="sbs-card"><h3>Install verified V4 assets</h3><p>Extract the private backup package first. Select the supplied index, script, artwork and template files (individual files or several at once). Existing verified files can be skipped. Only the exact package is accepted.</p>';
+            }
+            if (class_exists('SBS_V4_Asset_Import') && SBS_Auth::is_update_authenticated()) {
+                    echo '<details class="sbs-card"' . ($ready ? '' : ' open') . '><summary>Install or repair verified V4 assets</summary><div id="sbs-v4-import"><p>Extract the private backup package first. Select the supplied index, script, artwork and template files (individual files or several at once). Existing verified files can be skipped. Only the exact package is accepted.</p>';
                     echo '<label for="sbs-v4-files">Choose verified files</label> <input id="sbs-v4-files" type="file" multiple accept=".html,.js,.webp,.json">';
                     echo '<button type="button" class="sbs-button primary" id="sbs-v4-upload">Verify and import selected files</button> <button type="button" class="sbs-button" id="sbs-v4-refresh">Refresh verification</button> <button type="button" class="sbs-button" id="sbs-v4-activate" disabled>Activate complete verified set</button>';
-                    echo '<p id="sbs-v4-import-status" role="status" aria-live="polite">Checking private assets.</p></div>';
+                    echo '<p id="sbs-v4-import-status" role="status" aria-live="polite">Checking private assets.</p></div></details>';
                     echo '<script defer src="' . esc_url(SBS_PLUGIN_URL . 'assets/js/mockups-v4-import.js?ver=' . SBS_VERSION) . '"></script>';
-                } else {
-                    echo '<p>Unlock software updates in Settings, then reload Studio and open Mock-ups to install the verified private assets.</p>';
-                }
+            } elseif (!$ready) {
+                echo '<p>Unlock software updates in Settings, then reload Studio and open Mock-ups to install the verified private assets.</p>';
             }
         }
         echo '</section>';
