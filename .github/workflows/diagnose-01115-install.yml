@@ -71,6 +71,20 @@ jobs:
           wp plugin activate smutty-bear-studio
           wp eval 'SBS_Auth::set_password("isolated-studio-password"); echo "BASELINE ".SBS_VERSION." DB ".get_option("sbs_db_version")." PHP ".PHP_VERSION." WP ".$GLOBALS["wp_version"].PHP_EOL; $v=SBS_Updater::verify_package(getenv("RUNNER_TEMP")."/studio-repro/0.11.15.zip"); if(is_wp_error($v)){throw new RuntimeException($v->get_error_message());} echo "SIGNED VERIFICATION PASSED ".json_encode(array("version"=>$v["version"],"key_id"=>$v["key_id"])).PHP_EOL;'
           wp eval 'file_put_contents(SBS_Storage::base_dir()."/fixture-preserve.txt","unchanged"); update_option("sbs_repro_fixture","preserve");'
+          # Change only the running disposable baseline; target signed ZIP remains untouched.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('wp-content/plugins/smutty-bear-studio/includes/class-sbs-updater.php')
+          s=p.read_text()
+          old="        require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';"
+          assert s.count(old)==2
+          new="        require_once ABSPATH . 'wp-admin/includes/file.php';\n"+old
+          p.write_text(s.replace(old,new))
+          print('Applied minimal filesystem include to the disposable old updater, including rollback path.')
+          PY
+          php -l wp-content/plugins/smutty-bear-studio/includes/class-sbs-updater.php
+          # Distinguish pre-existing activation-time database warnings from installer errors.
+          if test -f "$D/php-debug.log"; then mv "$D/php-debug.log" "$D/baseline-activation.log"; fi
       - name: Exercise real authenticated REST upload and capture failure
         shell: bash
         run: |
@@ -104,7 +118,7 @@ jobs:
         run: |
           D="$RUNNER_TEMP/studio-repro"
           mkdir -p build/install-repro
-          for f in php-debug.log php-server-error.log http-server.log response.txt after.json; do
+          for f in baseline-activation.log php-debug.log php-server-error.log http-server.log response.txt after.json; do
             if test -f "$D/$f"; then
               cp "$D/$f" build/install-repro/
               echo "=== $f ==="
