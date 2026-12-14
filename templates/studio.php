@@ -171,7 +171,7 @@
 
             <?php include SBS_PLUGIN_DIR . 'templates/logic-correction.php'; ?>
             <?php include SBS_PLUGIN_DIR . 'templates/finishing.php'; ?>
-            <?php require SBS_PLUGIN_DIR . 'templates/photo-mockups.php'; ?>
+            <?php SBS_Mockups_V4::render(); ?>
             <?php require SBS_PLUGIN_DIR . 'templates/fix.php'; ?>
             <dialog id="sbs-lc-viewer" class="sbs-lc-viewer" aria-labelledby="sbs-lc-viewer-title">
                 <div class="sbs-lc-viewer-head"><div><h2 id="sbs-lc-viewer-title">Image review</h2><p id="sbs-lc-viewer-caption">Markers are approximate areas to inspect.</p></div><button id="sbs-lc-viewer-close" class="sbs-button" type="button" aria-label="Close image viewer">Close</button></div>
