@@ -38,6 +38,8 @@ jobs:
           php tools/test-studio-tools.php
           php tools/test-photo-enhance.php
           php tools/test-mockup-queue.php
+          php tools/test-mockups-v4.php
+          php tools/test-v4-asset-import.php
           php -n -d extension=json -d extension=gd -d extension=zip tools/test-print-qa.php
       - name: JavaScript and image export checks
         run: |
@@ -63,6 +65,7 @@ jobs:
           node --check assets/js/photo-mockups.js
           node --check assets/js/fix.js
           node --check assets/js/mockups.js
+          node --check assets/js/mockups-v4-import.js
           node tools/test-mockups.cjs
           node tools/test-print-visibility.cjs
           node tools/test-flat-background.cjs
