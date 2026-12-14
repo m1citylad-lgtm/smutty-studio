@@ -22,3 +22,8 @@ The original external-directory method remains available. A proposed alternative
 
 ## Current release state
 PR 93 remains draft. No merge, version bump, release publication, asset import, activation, live deployment or rollback has been authorized as complete. The verified private Drive package remains the backup source. Do not claim V4 visual, physical garment or production approval based on software checks alone.
+
+## Private importer test checkpoint
+- GitHub Actions run 49380359010 passed both validate and guided-ui for code through de58a063c28ebd524fb256995f266b0be4361e54, including the new storage and synthetic importer tests.
+- Local PHP 8.4.24 test used exact Git blobs da27ff5e08b3c55f0e1e3036248e1f5e345df8d9 and a45b722a00bc36e6f01d1dd2ea33067747862440. Verified original ZIP SHA-256 e70b62036b04ae2186b63994c6167e233e758dc5814b1b9ad20d46f6d7f0beb5 and all internal checksums. All 17 real assets passed encrypted storage and exact readback, explicit activation and changed-key rejection; PHP memory limit 128 MiB, observed process peak about 75 MiB. These are isolated local tests, not a hosted WordPress result. The latest repair-controls commit still requires fresh combined CI confirmation.
+- No live change, no actual 0.11.14 server-source comparison, no new signed release. Resume from this checkpoint rather than repeating recovery-package verification.
