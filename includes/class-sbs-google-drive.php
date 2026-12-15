@@ -4,6 +4,48 @@ if (!defined('ABSPATH')) { exit; }
 /** Server-only Google authentication and verified direct artwork transfer. */
 final class SBS_Google_Drive
 {
+    // No credentials, tokens, or provider response bodies leave this check.
+    public static function v4_connection_check()
+    {
+        $status = self::status();
+        $intake = (string) get_option('sbs_v4_intake_folder', '');
+        $result = array('configured' => $status['configured'], 'connected' => $status['connected'],
+            'intake_folder' => $intake, 'intake_writable' => false, 'archive_writable' => false);
+        if (!$status['configured']) {
+            $result['message'] = 'Existing Google application settings are missing or unreadable. Recover those settings; do not create another application.';
+            return $result;
+        }
+        if (!$status['connected']) {
+            $result['message'] = 'Use the existing Google sign-in in Finishing to reconnect.';
+            return $result;
+        }
+        $token = self::access_token();
+        if (is_wp_error($token)) {
+            $result['message'] = 'Google sign-in could not be refreshed. Reconnect in Finishing.';
+            return $result;
+        }
+        $result['archive_writable'] = !is_wp_error(self::checked_folder($token));
+        if (preg_match('/^[A-Za-z0-9_-]{1,200}$/D', $intake)) {
+            $folder = self::api('GET', 'https://www.googleapis.com/drive/v3/files/' . rawurlencode($intake) . '?fields=id,mimeType,trashed,capabilities(canAddChildren)&supportsAllDrives=true', $token);
+            if (!is_wp_error($folder) && wp_remote_retrieve_response_code($folder) === 200) {
+                $meta = json_decode(wp_remote_retrieve_body($folder), true);
+                $result['intake_writable'] = ($meta['id'] ?? '') === $intake && empty($meta['trashed']) && ($meta['mimeType'] ?? '') === 'application/vnd.google-apps.folder' && !empty($meta['capabilities']['canAddChildren']);
+            }
+        }
+        $result['message'] = $result['intake_writable'] ? 'Mock-up intake folder access verified. A real upload is still required.' : ($intake === '' ? 'Set the approved mock-up intake folder.' : 'The existing Google connection cannot write to the intake folder. Check account and folder authorisation.');
+        return $result;
+    }
+
+    public static function v4_set_intake($request)
+    {
+        $id = $request->get_param('folder_id');
+        if (!is_string($id) || !preg_match('/^[A-Za-z0-9_-]{1,200}$/D', $id)) {
+            return new WP_Error('mockup_drive_folder', 'Enter the approved Google Drive folder ID.', array('status' => 400));
+        }
+        update_option('sbs_v4_intake_folder', $id, false);
+        return self::v4_connection_check();
+    }
+
     public static function save_v4_preview($path, $name)
     {
         $intake = (string) get_option('sbs_v4_intake_folder', '');
