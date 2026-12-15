@@ -19,7 +19,32 @@ async function check(options = {}) {
     if (options.download) await onDownload(); else await onClick();
     return {status:status.textContent,button,call,clicked};
 }
+async function setupCheck(save, denied=false) {
+    let call, handler, saveHandler;
+    const btn={disabled:false,addEventListener:(_,fn)=>{handler=fn;}};
+    const saveBtn={disabled:false,addEventListener:(_,fn)=>{saveHandler=fn;}};
+    const status={textContent:''}, input={value:'approved-folder'};
+    const setup={dataset:{check:'/drive-check',intake:'/drive-intake'}};
+    const els={'sbs-v4-drive-export':{dataset:{}},'sbs-v4-drive-button':{addEventListener:()=>{}},'sbs-v4-download-button':{addEventListener:()=>{}},'sbs-v4-drive-setup':setup,'sbs-v4-intake-save':saveBtn,'sbs-v4-drive-check':btn,'sbs-v4-intake-id':input,'sbs-v4-setup-status':status};
+    vm.runInNewContext(script,{document:{getElementById:id=>els[id]},fetch:async(url,options)=>{call={url,options};return {ok:!denied,json:async()=>denied?{message:'Unlock updates'}:{message:'Intake checked',configured:true,connected:true,archive_writable:true}};}});
+    await (save?saveHandler:handler)();
+    return {call,status:status.textContent,disabled:btn.disabled||saveBtn.disabled};
+}
 (async()=>{
+    let setup=await setupCheck(false);
+    assert.equal(setup.call.url,'/drive-check');
+    assert.equal(setup.call.options.method,'GET');
+    assert.match(setup.status,/Existing artwork archive: accessible/);
+    assert.equal(setup.disabled,false);
+    setup=await setupCheck(true);
+    assert.equal(setup.call.url,'/drive-intake');
+    assert.equal(setup.call.options.method,'POST');
+    assert.equal(JSON.parse(setup.call.options.body).folder_id,'approved-folder');
+    assert.equal(setup.call.options.credentials,'same-origin');
+    assert.equal(setup.call.options.headers['X-SBS-Request'],'studio');
+    setup=await setupCheck(true,true);
+    assert.equal(setup.status,'Unlock updates');
+    assert.equal(setup.disabled,false);
     let r=await check();
     assert.match(r.status,/Saved and verified/);
     assert.equal(r.call.args.headers['X-SBS-Request'],'studio');
