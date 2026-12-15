@@ -4,8 +4,11 @@
     if (!box) return;
     const button = document.getElementById('sbs-v4-drive-button');
     const download = document.getElementById('sbs-v4-download-button');
+    const design = document.getElementById('sbs-v4-design-name');
     const status = document.getElementById('sbs-v4-drive-status');
     async function capture() {
+        const designName = design.value.trim().replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+        if (!designName) throw new Error('Enter an artwork name or code first.');
         const frame = document.querySelector('iframe[title="Smutty Bear layered mock-up studio"]');
         const doc = frame && frame.contentDocument;
         const canvas = doc && doc.getElementById('out');
@@ -15,7 +18,7 @@
         const selected = garment.value;
         const blob = await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('Could not prepare the PNG.')), 'image/png'));
         if (save.disabled || garment.value !== selected) throw new Error('The preview changed. Wait for it to finish and try again.');
-        return {blob, name:'SB-V4-' + selected.replace(/[^a-zA-Z0-9_-]/g, '-') + '-preview.png'};
+        return {blob, name:designName + '-V4-' + selected.replace(/[^a-zA-Z0-9_-]/g, '-') + '.png'};
     }
     download.addEventListener('click', async function () {
         if (download.disabled) return;
