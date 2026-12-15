@@ -72,10 +72,13 @@ const calls=[],errors=[];let downloads=0,libraryGate=null,uploadFailures=0,decod
      class SBS_REST {const NS='smutty-bear/v1';}
      function add_query_arg($k,$v,$u){return $u.'?'.rawurlencode($k).'='.rawurlencode($v);}
      function esc_url($u){return htmlspecialchars($u,ENT_QUOTES,'UTF-8');}
-     class SBS_Auth {public static $authenticated=true; public static function is_authenticated(){return self::$authenticated;}}
+     function esc_attr($v){return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
+     function get_option($k,$d=''){return $d;}
+     class SBS_Auth {public static $authenticated=true; public static $privileged=false; public static function is_authenticated(){return self::$authenticated;} public static function is_update_authenticated(){return self::$authenticated&&self::$privileged;}}
      class SBS_Plugin {public static function studio_slug(){return 'studio';}}
      require $argv[2];
      if($argv[3]==='logged-out'){SBS_Auth::$authenticated=false;}
+     if($argv[3]==='privileged'){SBS_Auth::$privileged=true;}
      SBS_Mockups_V4::render();
 `;
    const args=['-r',php,temp,path.join(__dirname,'..','includes','class-sbs-mockups-v4.php')];
@@ -85,6 +88,12 @@ const calls=[],errors=[];let downloads=0,libraryGate=null,uploadFailures=0,decod
    assert.match(v4Panel,/Download mock-up to this device/,'Device download control missing');
    assert.match(v4Panel,/Send mock-up to Google Drive intake/,'Drive export control missing');
    assert.doesNotMatch(render('logged-out'),/<iframe/,'Logged-out shell exposed V4 frame');
+   assert.doesNotMatch(v4Panel,/id="sbs-v4-drive-setup"/,'Ordinary login exposed privileged setup');
+   const privileged=render('privileged');
+   assert.match(privileged,/id="sbs-v4-drive-setup"/,'Privileged setup missing');
+   assert.match(privileged,/Check existing connection/,'Connection check missing');
+   assert.match(privileged,/Save intake folder/,'Intake configuration missing');
+   assert.doesNotMatch(render('logged-out'),/id="sbs-v4-drive-setup"/,'Logged-out shell exposed setup');
    fs.unlinkSync(path.join(temp,'private','studio.js'));
    assert.match(render('logged-in'),/awaiting its protected asset installation/,'Missing assets should fail closed');
  } finally {fs.rmSync(temp,{recursive:true,force:true});}
