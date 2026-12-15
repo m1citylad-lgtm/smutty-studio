@@ -90,6 +90,10 @@ final class SBS_Admin
         if ($feed_url && strtolower((string) wp_parse_url($feed_url, PHP_URL_SCHEME)) !== 'https') {
             self::redirect('settings', 'error', 'The private update feed must use HTTPS. No settings were changed.');
         }
+        $v4_folder = isset($_POST['v4_intake_folder']) ? trim((string) wp_unslash($_POST['v4_intake_folder'])) : (string) get_option('sbs_v4_intake_folder', '');
+        if ($v4_folder !== '' && !preg_match('/^[A-Za-z0-9_-]+$/D', $v4_folder)) {
+            self::redirect('settings', 'error', 'The mock-up intake folder ID is invalid. No settings were changed.');
+        }
         $password = (string) wp_unslash($_POST['studio_password'] ?? '');
         if ($password !== '' && strlen($password) < 8) {
             self::redirect('settings', 'error', 'The Studio password must be at least eight characters. No settings were changed.');
@@ -111,6 +115,7 @@ final class SBS_Admin
         update_option('sbs_replicate_model_version', sanitize_text_field(wp_unslash($_POST['replicate_model_version'] ?? SBS_Replicate::DEFAULT_VERSION)), false);
         update_option('sbs_replicate_cost_per_image', (string) max(0, (float) ($_POST['replicate_cost'] ?? 0.002)), false);
         update_option('sbs_update_feed_url', $feed_url, false);
+        update_option('sbs_v4_intake_folder', $v4_folder, false);
         foreach ($credentials as $option => $encrypted) {
             update_option($option, $encrypted, false);
         }
@@ -184,6 +189,7 @@ final class SBS_Admin
         self::field('Replicate model version', 'replicate_model_version', get_option('sbs_replicate_model_version', SBS_Replicate::DEFAULT_VERSION), 'text', 'Pinned Real-ESRGAN version.');
         self::field('Estimated upscale cost (USD)', 'replicate_cost', get_option('sbs_replicate_cost_per_image', '0.002'), 'number', 'Used only for the local usage-derived ledger.');
         self::field('Private update-feed URL', 'update_feed_url', get_option('sbs_update_feed_url', ''), 'url', 'Optional override. Leave blank to use the GitHub release feed bundled with official builds.');
+        self::field('Mock-up intake folder ID', 'v4_intake_folder', get_option('sbs_v4_intake_folder', ''), 'text', 'Google Drive folder for completed mock-ups.');
         self::field('Update-feed bearer token', 'update_feed_token', '', 'password', SBS_Crypto::setting('SBS_UPDATE_FEED_TOKEN', 'sbs_update_feed_token') ? 'Configured. Leave blank to keep it.' : 'Optional.');
         echo '</tbody></table>'; self::submit_button('Save settings'); echo '</form></div>';
     }

@@ -34,6 +34,7 @@ jobs:
         run: |
           find . -name '*.php' -not -path './build/*' -print0 | xargs -0 -n1 php -l
           node --check assets/js/studio.js
+          node tools/test-v4-drive.cjs
           node --check assets/js/freestyle.js
           node --check assets/js/finishing.js
           node --check assets/js/transparency-correction.js
@@ -74,6 +75,7 @@ jobs:
           php tools/test-finishing-flow.php
           php tools/test-finishing-drive.php
           php tools/test-finishing-drive-files.php
+          php tools/test-v4-drive.php
           php tools/test-final-print.php
           php tools/test-intake.php
           php tools/test-mockups.php

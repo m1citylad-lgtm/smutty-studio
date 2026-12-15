@@ -4,6 +4,103 @@ if (!defined('ABSPATH')) { exit; }
 /** Server-only Google authentication and verified direct artwork transfer. */
 final class SBS_Google_Drive
 {
+    // No credentials, tokens, or provider response bodies leave this check.
+    public static function v4_connection_check()
+    {
+        $status = self::status();
+        $intake = (string) get_option('sbs_v4_intake_folder', '');
+        $result = array('configured' => $status['configured'], 'connected' => $status['connected'],
+            'intake_folder' => $intake, 'intake_writable' => false, 'archive_writable' => false);
+        if (!$status['configured']) {
+            $result['message'] = 'Existing Google application settings are missing or unreadable. Recover those settings; do not create another application.';
+            return $result;
+        }
+        if (!$status['connected']) {
+            $result['message'] = 'Use the existing Google sign-in in Finishing to reconnect.';
+            return $result;
+        }
+        $token = self::access_token();
+        if (is_wp_error($token)) {
+            $result['message'] = 'Google sign-in could not be refreshed. Reconnect in Finishing.';
+            return $result;
+        }
+        $result['archive_writable'] = !is_wp_error(self::checked_folder($token));
+        if (preg_match('/^[A-Za-z0-9_-]{1,200}$/D', $intake)) {
+            $folder = self::api('GET', 'https://www.googleapis.com/drive/v3/files/' . rawurlencode($intake) . '?fields=id,mimeType,trashed,capabilities(canAddChildren)&supportsAllDrives=true', $token);
+            if (!is_wp_error($folder) && wp_remote_retrieve_response_code($folder) === 200) {
+                $meta = json_decode(wp_remote_retrieve_body($folder), true);
+                $result['intake_writable'] = ($meta['id'] ?? '') === $intake && empty($meta['trashed']) && ($meta['mimeType'] ?? '') === 'application/vnd.google-apps.folder' && !empty($meta['capabilities']['canAddChildren']);
+            }
+        }
+        $result['message'] = $result['intake_writable'] ? 'Mock-up intake folder access verified. A real upload is still required.' : ($intake === '' ? 'Set the approved mock-up intake folder.' : 'The existing Google connection cannot write to the intake folder. Check account and folder authorisation.');
+        return $result;
+    }
+
+    public static function v4_set_intake($request)
+    {
+        $id = $request->get_param('folder_id');
+        if (!is_string($id) || !preg_match('/^[A-Za-z0-9_-]{1,200}$/D', $id)) {
+            return new WP_Error('mockup_drive_folder', 'Enter the approved Google Drive folder ID.', array('status' => 400));
+        }
+        update_option('sbs_v4_intake_folder', $id, false);
+        return self::v4_connection_check();
+    }
+
+    public static function save_v4_preview($path, $name)
+    {
+        $intake = (string) get_option('sbs_v4_intake_folder', '');
+        if (!preg_match('/^[A-Za-z0-9_-]+$/D', $intake)) {
+            return new WP_Error('mockup_drive_folder', 'Set the mock-up intake folder in Studio settings before sending files.', array('status' => 400));
+        }
+        $token = self::access_token();
+        if (is_wp_error($token)) { return $token; }
+        $folder = self::api('GET', 'https://www.googleapis.com/drive/v3/files/' . rawurlencode($intake) . '?fields=id,mimeType,trashed,capabilities(canAddChildren)&supportsAllDrives=true', $token);
+        if (is_wp_error($folder)) { return $folder; }
+        $meta = json_decode(wp_remote_retrieve_body($folder), true);
+        if (wp_remote_retrieve_response_code($folder) !== 200 || !empty($meta['trashed']) || ($meta['mimeType'] ?? '') !== 'application/vnd.google-apps.folder' || empty($meta['capabilities']['canAddChildren'])) {
+            return new WP_Error('mockup_drive_access', 'Studio cannot write to the Product Mockups intake folder. Check its Google Drive connection and folder access.', array('status' => 403));
+        }
+        $bytes = file_get_contents($path);
+        if (!is_string($bytes)) { return new WP_Error('mockup_read_failed', 'Could not read the preview PNG.', array('status' => 500)); }
+        $hash = hash('sha256', $bytes);
+        $state_key = 'sbs_v4_export_' . hash('sha256', $hash . '|' . $name . '|' . $intake);
+        $lock_key = $state_key . '_lock';
+        $previous_lock = (int) get_option($lock_key, 0);
+        if ($previous_lock && time() - $previous_lock > 900) { delete_option($lock_key); }
+        if (!add_option($lock_key, time(), '', 'no')) {
+            return new WP_Error('mockup_export_busy', 'This mock-up is already being sent. Please wait.', array('status' => 409));
+        }
+        try {
+            $id = get_transient($state_key);
+            if (!$id) {
+                $id = self::drive_id($token);
+                if (is_wp_error($id)) { return $id; }
+                set_transient($state_key, $id, DAY_IN_SECONDS);
+            }
+            $fields = 'id,name,mimeType,size,md5Checksum,parents,trashed,webViewLink';
+            $url = 'https://www.googleapis.com/drive/v3/files/' . rawurlencode($id) . '?fields=' . rawurlencode($fields) . '&supportsAllDrives=true';
+            $read = self::api('GET', $url, $token);
+            if (is_wp_error($read)) { return $read; }
+            $code = wp_remote_retrieve_response_code($read);
+            if ($code === 404) {
+                $boundary = 'sbs-v4-' . wp_generate_password(24, false, false);
+                $metadata = wp_json_encode(array('id' => $id, 'name' => $name, 'mimeType' => 'image/png', 'parents' => array($intake)));
+                $body = '--' . $boundary . "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" . $metadata . "\r\n--" . $boundary . "\r\nContent-Type: image/png\r\n\r\n" . $bytes . "\r\n--" . $boundary . "--\r\n";
+                $send = self::api('POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true', $token, $body, array('Content-Type' => 'multipart/related; boundary=' . $boundary));
+                if (is_wp_error($send)) { return $send; }
+                if (!in_array(wp_remote_retrieve_response_code($send), array(200, 201, 409), true)) {
+                    return new WP_Error('mockup_drive_upload', 'Drive could not save the preview. Retry to continue the same transfer.', array('status' => 502));
+                }
+                $read = self::api('GET', $url, $token);
+                if (is_wp_error($read)) { return $read; }
+            }
+            $out = json_decode(wp_remote_retrieve_body($read), true);
+            if (wp_remote_retrieve_response_code($read) !== 200 || ($out['id'] ?? '') !== $id || ($out['name'] ?? '') !== $name || ($out['mimeType'] ?? '') !== 'image/png' || !empty($out['trashed']) || !in_array($intake, $out['parents'] ?? array(), true) || (int) ($out['size'] ?? 0) !== strlen($bytes) || !hash_equals(md5($bytes), (string) ($out['md5Checksum'] ?? ''))) {
+                return new WP_Error('mockup_drive_verify', 'Drive did not confirm the saved file. Retry to check the same transfer.', array('status' => 502));
+            }
+            return array('saved' => true, 'file_id' => $id, 'name' => $name, 'sha256' => $hash);
+        } finally { delete_option($lock_key); }
+    }
     const SCOPE = 'https://www.googleapis.com/auth/drive.file';
     const ARCHIVE_FOLDER='1_hOrq7rpnZHn5T2-eGWDNiT4hXNguRRV';
     private static function access_token()
