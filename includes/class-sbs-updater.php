@@ -503,6 +503,8 @@ final class SBS_Updater
         if ($token) {
             $headers['Authorization'] = 'Bearer ' . $token;
         }
+        // Studio REST requests do not necessarily load the WordPress filesystem API.
+        require_once ABSPATH . 'wp-admin/includes/file.php';
         $tmp = wp_tempnam(self::SLUG . '.zip');
         if (!$tmp) {
             return new WP_Error('update_temp_failed', 'Temporary storage is unavailable for the update package.');
