@@ -36,6 +36,7 @@ class SettingsDB {function get_results($q,$format){return [];}function get_row($
 $wpdb=new SettingsDB();
 class SBS_Crypto {static function setting($a,$b){return '';}static $fail=false;static function encrypt($value){return self::$fail?false:'encrypted:'.$value;}}
 class SBS_Auth {const COOKIE="sbs_studio_session";static function is_authenticated(){global $authenticated;return $authenticated;}static function set_password($password){update_option('sbs_password_hash','hashed');return true;}}
+class SBS_Google_Drive {const V4_INTAKE_FOLDER='1TYZWbDSIGtYmjELVJWkKtZ96SybZ-8fz';}
 require __DIR__.'/../includes/class-sbs-admin.php';
 function check($condition,$message){if(!$condition)throw new Exception($message);}
 function save(){try{SBS_Admin::save_settings();}catch(StopAction $e){return $e->getMessage();}throw new Exception('Expected action termination');}

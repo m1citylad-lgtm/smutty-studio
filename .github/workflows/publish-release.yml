@@ -35,6 +35,8 @@ jobs:
           find . -name '*.php' -not -path './build/*' -print0 | xargs -0 -n1 php -l
           node --check assets/js/studio.js
           node tools/test-v4-drive.cjs
+          node --check assets/js/mockups-v4-picker.js
+          node tools/test-v4-picker.cjs
           node --check assets/js/freestyle.js
           node --check assets/js/finishing.js
           node --check assets/js/transparency-correction.js

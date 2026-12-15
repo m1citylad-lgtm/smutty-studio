@@ -69,6 +69,7 @@ const calls=[],errors=[];let downloads=0,libraryGate=null,uploadFailures=0,decod
      function home_url($p){return 'https://studio.test'.$p;}
      function rest_url($p){return 'https://studio.test/wp-json/'.$p;}
      define('SBS_PLUGIN_URL','https://studio.test/plugin/'); define('SBS_VERSION','test');
+     class SBS_Google_Drive {const V4_INTAKE_FOLDER='1TYZWbDSIGtYmjELVJWkKtZ96SybZ-8fz';}
      class SBS_REST {const NS='smutty-bear/v1';}
      function add_query_arg($k,$v,$u){return $u.'?'.rawurlencode($k).'='.rawurlencode($v);}
      function esc_url($u){return htmlspecialchars($u,ENT_QUOTES,'UTF-8');}
@@ -93,6 +94,7 @@ const calls=[],errors=[];let downloads=0,libraryGate=null,uploadFailures=0,decod
    assert.match(privileged,/id="sbs-v4-drive-setup"/,'Privileged setup missing');
    assert.match(privileged,/Check existing connection/,'Connection check missing');
    assert.match(privileged,/Save intake folder/,'Intake configuration missing');
+   assert.match(privileged,/Authorise permanent Google Drive intake folder/,'Picker authorisation missing');
    assert.doesNotMatch(render('logged-out'),/id="sbs-v4-drive-setup"/,'Logged-out shell exposed setup');
    fs.unlinkSync(path.join(temp,'private','studio.js'));
    assert.match(render('logged-in'),/awaiting its protected asset installation/,'Missing assets should fail closed');

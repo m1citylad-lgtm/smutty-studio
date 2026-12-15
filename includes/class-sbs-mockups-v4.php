@@ -23,6 +23,11 @@ final class SBS_Mockups_V4
 
     public static function register_export()
     {
+        register_rest_route(SBS_REST::NS, '/mockups-v4/picker-session', array(
+            'methods' => 'POST',
+            'callback' => array('SBS_Google_Drive', 'v4_picker_session'),
+            'permission_callback' => array('SBS_REST', 'update_permission'),
+        ));
         register_rest_route(SBS_REST::NS, '/mockups-v4/drive-check', array(
             'methods' => 'GET',
             'callback' => array('SBS_Google_Drive', 'v4_connection_check'),
@@ -106,8 +111,32 @@ final class SBS_Mockups_V4
         return strpos($file, $dir . '/') === 0 ? $file : false;
     }
 
+    // Separate document: the main Studio and private asset frame retain their
+    // existing restrictive policies. No third-party scripts in either.
+    private static function serve_picker()
+    {
+        nocache_headers();
+        header('Cache-Control: private, no-store, max-age=0', true);
+        header('X-Content-Type-Options: nosniff', true);
+        header('X-Robots-Tag: noindex, nofollow, noarchive', true);
+        header('Referrer-Policy: strict-origin-when-cross-origin', true);
+        header('X-Frame-Options: DENY', true);
+        header('Content-Type: text/html; charset=UTF-8', true);
+        if (!SBS_Auth::is_authenticated() || !SBS_Auth::is_update_authenticated() || !is_ssl()) {
+            status_header(403);
+            echo 'Unlock software updates in Studio before authorising the folder.';
+            exit;
+        }
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') { status_header(405); exit; }
+        header("Content-Security-Policy: default-src 'none'; script-src 'self' https://apis.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.gstatic.com https://*.googleusercontent.com; connect-src 'self' https://www.googleapis.com https://apis.google.com; frame-src https://docs.google.com https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", true);
+        $back = home_url('/' . SBS_Plugin::studio_slug() . '/');
+        echo '<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Authorise Smutty Bear intake folder</title><style>body{font:1.2rem/1.6 system-ui;background:#101827;color:#f7e5c4;max-width:48rem;margin:2rem auto;padding:0 1rem}input,button{font:inherit;padding:.6rem;max-width:95%}button,a{color:#f7e5c4;background:#1b203b}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #f39a17}label{display:block}</style></head><body><main id="sbs-picker" data-session="' . esc_url(rest_url(SBS_REST::NS . '/mockups-v4/picker-session')) . '" data-check="' . esc_url(rest_url(SBS_REST::NS . '/mockups-v4/drive-check')) . '"><h1>Authorise Smutty Bear intake folder</h1><p>Choose Product Mockups — Intake once. Studio will always save mock-ups to this exact existing folder. No folder is moved or created.</p><label for="picker-key">Existing Smutty Studio Picker browser API key</label><input id="picker-key" type="password" autocomplete="off" maxlength="200"><p>This browser key is used only for this selection, not stored by Studio. Do not enter a client secret.</p><button id="picker-open" type="button">Authorise existing intake folder</button><p id="picker-status" role="status" aria-live="polite"></p><p><a href="' . esc_url($back) . '">Return to Studio</a></p></main><script defer src="' . esc_url(SBS_PLUGIN_URL . 'assets/js/mockups-v4-picker.js?ver=' . SBS_VERSION) . '"></script></body></html>';
+        exit;
+    }
+
     public static function serve()
     {
+        if (get_query_var('sbs_studio') && isset($_GET['sbs_v4_picker'])) { self::serve_picker(); }
         if (!get_query_var('sbs_studio') || !array_key_exists('sbs_v4', $_GET)) { return; }
         nocache_headers();
         header('Cache-Control: private, no-store, max-age=0', true);
@@ -156,7 +185,7 @@ final class SBS_Mockups_V4
                 echo '<iframe title="Smutty Bear layered mock-up studio" loading="lazy" src="' . esc_url($url) . '" style="display:block;width:100%;height:calc(100dvh - 140px);min-height:760px;border:0;" referrerpolicy="same-origin"></iframe>';
                 echo '<div id="sbs-v4-drive-export" data-endpoint="' . esc_url(rest_url(SBS_REST::NS . '/mockups-v4/drive')) . '"><label for="sbs-v4-design-name">Artwork name or code</label> <input id="sbs-v4-design-name" type="text" maxlength="80" placeholder="For example, SB0005"> <button type="button" class="sbs-button" id="sbs-v4-download-button">Download mock-up to this device</button> <button type="button" class="sbs-button" id="sbs-v4-drive-button">Send mock-up to Google Drive intake</button><p id="sbs-v4-drive-status" role="status" aria-live="polite"></p></div>';
                 if (SBS_Auth::is_update_authenticated()) {
-                    echo '<details class="sbs-card"><summary>Google Drive setup and connection check</summary><div id="sbs-v4-drive-setup" data-check="' . esc_url(rest_url(SBS_REST::NS . '/mockups-v4/drive-check')) . '" data-intake="' . esc_url(rest_url(SBS_REST::NS . '/mockups-v4/drive-intake')) . '"><p>Uses the existing Finishing Google connection. No additional account or password is needed.</p><label for="sbs-v4-intake-id">Approved intake folder ID</label> <input id="sbs-v4-intake-id" type="text" maxlength="200" value="' . esc_attr((string) get_option('sbs_v4_intake_folder', '')) . '"><button type="button" class="sbs-button" id="sbs-v4-intake-save">Save intake folder</button> <button type="button" class="sbs-button" id="sbs-v4-drive-check">Check existing connection</button><p id="sbs-v4-setup-status" role="status" aria-live="polite"></p></div></details>';
+                    echo '<details class="sbs-card"><summary>Google Drive setup and connection check</summary><div id="sbs-v4-drive-setup" data-check="' . esc_url(rest_url(SBS_REST::NS . '/mockups-v4/drive-check')) . '" data-intake="' . esc_url(rest_url(SBS_REST::NS . '/mockups-v4/drive-intake')) . '"><p>Uses the existing Finishing Google connection. No additional account or password is needed.</p><p><a class="sbs-button" href="' . esc_url(add_query_arg('sbs_v4_picker', '1', home_url('/' . SBS_Plugin::studio_slug() . '/'))) . '">Authorise permanent Google Drive intake folder</a></p><label for="sbs-v4-intake-id">Approved intake folder ID</label> <input id="sbs-v4-intake-id" type="text" maxlength="200" readonly value="' . esc_attr(SBS_Google_Drive::V4_INTAKE_FOLDER) . '"><button type="button" class="sbs-button" id="sbs-v4-intake-save">Save intake folder</button> <button type="button" class="sbs-button" id="sbs-v4-drive-check">Check existing connection</button><p id="sbs-v4-setup-status" role="status" aria-live="polite"></p></div></details>';
                 }
                 echo '<script defer src="' . esc_url(SBS_PLUGIN_URL . 'assets/js/mockups-v4-drive.js?ver=' . SBS_VERSION) . '"></script>';
             } else {
