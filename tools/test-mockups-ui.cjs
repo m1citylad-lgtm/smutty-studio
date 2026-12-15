@@ -67,6 +67,9 @@ const calls=[],errors=[];let downloads=0,libraryGate=null,uploadFailures=0,decod
      $_SERVER['DOCUMENT_ROOT']=$root.'/public';
      function wp_normalize_path($p){return str_replace(chr(92),'/',$p);}
      function home_url($p){return 'https://studio.test'.$p;}
+     function rest_url($p){return 'https://studio.test/wp-json/'.$p;}
+     define('SBS_PLUGIN_URL','https://studio.test/plugin/'); define('SBS_VERSION','test');
+     class SBS_REST {const NS='smutty-bear/v1';}
      function add_query_arg($k,$v,$u){return $u.'?'.rawurlencode($k).'='.rawurlencode($v);}
      function esc_url($u){return htmlspecialchars($u,ENT_QUOTES,'UTF-8');}
      class SBS_Auth {public static $authenticated=true; public static function is_authenticated(){return self::$authenticated;}}
@@ -79,6 +82,8 @@ const calls=[],errors=[];let downloads=0,libraryGate=null,uploadFailures=0,decod
    const render=state=>require('node:child_process').execFileSync('php',[...args,state],{encoding:'utf8'});
    v4Panel=render('logged-in');
    assert.match(v4Panel,/iframe/,'Authenticated V4 frame missing');
+   assert.match(v4Panel,/Download mock-up to this device/,'Device download control missing');
+   assert.match(v4Panel,/Send mock-up to Google Drive intake/,'Drive export control missing');
    assert.doesNotMatch(render('logged-out'),/<iframe/,'Logged-out shell exposed V4 frame');
    fs.unlinkSync(path.join(temp,'private','studio.js'));
    assert.match(render('logged-in'),/awaiting its protected asset installation/,'Missing assets should fail closed');
