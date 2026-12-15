@@ -29,7 +29,15 @@ function get_option($key, $default = '') { return $GLOBALS['options'][$key] ?? $
 function update_option($key, $value) { $GLOBALS['options'][$key] = $value; return true; }
 function delete_option($key) { unset($GLOBALS['options'][$key]); }
 function add_option($key, $value) { if (isset($GLOBALS['options'][$key])) return false; $GLOBALS['options'][$key] = $value; return true; }
-function wp_tempnam($name = '') { return tempnam(sys_get_temp_dir(), 'sbs-' . preg_replace('/[^a-z0-9]/i', '', $name)); }
+class SBS_Crypto { static function setting($constant, $option) { return ''; } }
+function wp_http_validate_url($url) { return strpos($url, 'https://') === 0 ? $url : false; }
+function wp_parse_url($url, $component) { return parse_url($url, $component); }
+function wp_safe_remote_get($url, $args) {
+    $GLOBALS['feed_download_path'] = $args['filename'];
+    file_put_contents($args['filename'], 'fixture package');
+    return array('response'=>array('code'=>200));
+}
+function wp_remote_retrieve_response_code($response) { return $response['response']['code']; }
 function wp_json_encode($value, $flags = 0) { return json_encode($value, $flags); }
 function wp_mkdir_p($path) { return is_dir($path) || mkdir($path, 0777, true); }
 function untrailingslashit($path) { return rtrim($path, '/\\'); }
@@ -48,7 +56,11 @@ class SBS_Storage {
 }
 
 wp_mkdir_p(ABSPATH . 'wp-admin/includes');
-file_put_contents(ABSPATH . 'wp-admin/includes/file.php', "<?php // WordPress filesystem API test stub.\n");
+file_put_contents(ABSPATH . 'wp-admin/includes/file.php', <<<'FILESTUB'
+<?php
+function wp_tempnam($name = '') { return tempnam(sys_get_temp_dir(), 'sbs-' . preg_replace('/[^a-z0-9]/i', '', $name)); }
+FILESTUB
+);
 file_put_contents(ABSPATH . 'wp-admin/includes/plugin.php', "<?php // WordPress plugin API test stub.\n");
 wp_mkdir_p(SBS_PLUGIN_DIR);
 wp_mkdir_p(WP_PLUGIN_DIR . '/smutty-bear-studio');
@@ -92,6 +104,19 @@ function make_package($version, $with_manifest = true) {
 function current_installed_version() { return get_plugin_data(WP_PLUGIN_DIR . '/smutty-bear-studio/smutty-bear-studio.php')['Version']; }
 
 try {
+    // The frontend REST context initially has no WordPress filesystem helpers.
+    check_test(!function_exists('wp_tempnam'), 'Fixture unexpectedly loaded the filesystem API.');
+    $download = new ReflectionMethod('SBS_Updater', 'download_release_package');
+    $download->setAccessible(true);
+    $fixture = array('package_url'=>'https://example.test/release.zip', 'package_sha256'=>hash('sha256','fixture package'));
+    $downloaded = $download->invoke(null, $fixture);
+    check_test(is_string($downloaded) && file_get_contents($downloaded)==='fixture package', 'Feed download without preloaded filesystem API failed.');
+    unlink($downloaded);
+    $fixture['package_sha256']=str_repeat('0',64);
+    $badDownload=$download->invoke(null,$fixture);
+    check_test(is_wp_error($badDownload) && $badDownload->get_error_code()==='download_checksum_failed', 'Feed accepted incorrect checksum.');
+    check_test(!file_exists($GLOBALS['feed_download_path']), 'Failed feed download left a temporary file.');
+    echo "Release feed filesystem bootstrap and download checksum tests passed.\n";
     // New internal backups include a valid manifest accepted by the normal verifier.
     $backup = SBS_Updater::create_backup();
     check_test(!is_wp_error($backup), 'Backup creation failed.');
