@@ -40,10 +40,12 @@ jobs:
           php tools/test-mockup-queue.php
           php tools/test-mockups-v4.php
           php tools/test-v4-asset-import.php
+          php tools/test-v4-drive.php
           php -n -d extension=json -d extension=gd -d extension=zip tools/test-print-qa.php
       - name: JavaScript and image export checks
         run: |
           node --check assets/js/studio.js
+          node tools/test-v4-drive.cjs
           node --check assets/js/freestyle.js
           node --check assets/js/finishing.js
           node --check assets/js/logic-correction.js

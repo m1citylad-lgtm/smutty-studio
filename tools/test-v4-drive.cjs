@@ -1,0 +1,41 @@
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('assert');
+const script = fs.readFileSync(require('path').join(__dirname, '../assets/js/mockups-v4-drive.js'), 'utf8');
+async function check(options = {}) {
+    let onClick, onDownload, call, clicked = false;
+    const status = {textContent: ''};
+    const button = {disabled:false, addEventListener:(_, fn) => {onClick=fn;}};
+    const download = {disabled:false, addEventListener:(_, fn) => {onDownload=fn;}};
+    const box = {dataset:{endpoint:'/wp-json/smutty-bear/v1/mockups-v4/drive'}};
+    const save = {disabled: !!options.disabled};
+    const garment = {value:'g5000_stocky'};
+    const canvas = {toBlob: cb => { if(options.changed) garment.value='other'; cb(new Blob(['fake png'], {type:'image/png'})); }};
+    const ids = {'out':canvas,'save':save,'garment':garment};
+    const frame = {contentDocument:{getElementById: id => ids[id]}};
+    const context = {document:{getElementById: id => ({'sbs-v4-drive-export':box,'sbs-v4-drive-button':button,'sbs-v4-download-button':download,'sbs-v4-drive-status':status}[id]),querySelector:()=>frame,createElement:()=>({click:()=>{clicked=true;},remove:()=>{}}),body:{appendChild:()=>{}}},FormData,Blob,URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:()=>{}},setTimeout:()=>{},fetch:async (url, args) => {call={url,args};return {ok:!options.failure,json:async()=>options.failure?{message:'Drive access denied'}:{saved:true,name:'preview.png'}};}};
+    vm.runInNewContext(script, context);
+    if (options.download) await onDownload(); else await onClick();
+    return {status:status.textContent,button,call,clicked};
+}
+(async()=>{
+    let r=await check();
+    assert.match(r.status,/Saved and verified/);
+    assert.equal(r.call.args.headers['X-SBS-Request'],'studio');
+    assert.equal(r.call.args.credentials,'same-origin');
+    assert.equal(r.call.args.body.get('name'),'SB-V4-g5000_stocky-preview.png');
+    assert.equal(r.button.disabled,false);
+    r=await check({download:true});
+    assert.match(r.status,/Download started/);
+    assert.equal(r.clicked,true);
+    r=await check({disabled:true});
+    assert.match(r.status,/preview is ready/);
+    assert.equal(r.call,undefined);
+    r=await check({failure:true});
+    assert.equal(r.status,'Drive access denied');
+    assert.equal(r.button.disabled,false);
+    r=await check({changed:true});
+    assert.match(r.status,/preview changed/);
+    assert.equal(r.call,undefined);
+    console.log('V4 Drive export interaction tests passed.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

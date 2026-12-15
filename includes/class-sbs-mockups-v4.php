@@ -18,6 +18,35 @@ final class SBS_Mockups_V4
     {
         add_action('template_redirect', array(__CLASS__, 'serve'), 0);
         add_action('rest_api_init', array('SBS_V4_Asset_Import', 'register'));
+        add_action('rest_api_init', array(__CLASS__, 'register_export'));
+    }
+
+    public static function register_export()
+    {
+        register_rest_route(SBS_REST::NS, '/mockups-v4/drive', array(
+            'methods' => 'POST',
+            'callback' => array(__CLASS__, 'export_drive'),
+            'permission_callback' => array('SBS_REST', 'permission'),
+        ));
+    }
+
+    public static function export_drive($request)
+    {
+        $files = $request->get_file_params();
+        if (empty($files['preview']['tmp_name']) || !is_uploaded_file($files['preview']['tmp_name'])) {
+            return new WP_Error('mockup_missing_file', 'Choose a rendered mock-up first.', array('status' => 400));
+        }
+        $f = $files['preview'];
+        if (!empty($f['error']) || empty($f['size']) || $f['size'] > 20 * 1024 * 1024) {
+            return new WP_Error('mockup_file_size', 'The PNG could not be uploaded or exceeds 20 MB.', array('status' => 400));
+        }
+        $info = @getimagesize($f['tmp_name']);
+        if (!$info || ($info['mime'] ?? '') !== 'image/png' || $info[0] * $info[1] > 40000000) {
+            return new WP_Error('mockup_invalid_png', 'The exported file is not a supported PNG.', array('status' => 400));
+        }
+        $name = sanitize_file_name((string) $request->get_param('name'));
+        if (!$name || strtolower(substr($name, -4)) !== '.png') { $name = 'Smutty-Bear-mockup.png'; }
+        return SBS_Google_Drive::save_v4_preview($f['tmp_name'], $name);
     }
 
     // A separately configured data directory is only needed if the existing
@@ -115,6 +144,8 @@ final class SBS_Mockups_V4
             if ($ready) {
                 $url = add_query_arg('sbs_v4', 'index.html', home_url('/' . SBS_Plugin::studio_slug() . '/'));
                 echo '<iframe title="Smutty Bear layered mock-up studio" loading="lazy" src="' . esc_url($url) . '" style="display:block;width:100%;height:calc(100dvh - 140px);min-height:760px;border:0;" referrerpolicy="same-origin"></iframe>';
+                echo '<div id="sbs-v4-drive-export" data-endpoint="' . esc_url(rest_url(SBS_REST::NS . '/mockups-v4/drive')) . '"><button type="button" class="sbs-button" id="sbs-v4-download-button">Download mock-up to this device</button> <button type="button" class="sbs-button" id="sbs-v4-drive-button">Send mock-up to Google Drive intake</button><p id="sbs-v4-drive-status" role="status" aria-live="polite"></p></div>';
+                echo '<script defer src="' . esc_url(SBS_PLUGIN_URL . 'assets/js/mockups-v4-drive.js?ver=' . SBS_VERSION) . '"></script>';
             } else {
                 echo '<p role="status">The V4 mock-up workspace is awaiting its protected asset installation. Other Studio workspaces are unchanged.</p>';
             }

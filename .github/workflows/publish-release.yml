@@ -74,6 +74,7 @@ jobs:
           php tools/test-finishing-flow.php
           php tools/test-finishing-drive.php
           php tools/test-finishing-drive-files.php
+          php tools/test-v4-drive.php
           php tools/test-final-print.php
           php tools/test-intake.php
           php tools/test-mockups.php
