@@ -7,6 +7,10 @@ function wp_json_encode($v){return json_encode($v);}
 function get_option($k,$d=null){return $GLOBALS['options'][$k]??$d;}
 function add_option($k,$v,$x='',$a='yes'){if(isset($GLOBALS['options'][$k]))return false;$GLOBALS['options'][$k]=$v;return true;}
 function update_option($k,$v,$a=false){$GLOBALS['options'][$k]=$v;return true;}
+class SBS_Auth {static $privileged=false; static function is_authenticated(){return true;} static function is_update_authenticated(){return self::$privileged;}}
+function is_ssl(){return true;}
+class FixtureResponse {public $data;public $headers=array();function __construct($data){$this->data=$data;}function header($key,$value){$this->headers[$key]=$value;}}
+function rest_ensure_response($data){return new FixtureResponse($data);}
 function rest_url($path){return 'https://studio.test/wp-json/'.$path;}
 class SBS_REST { const NS='smutty-bear/v1'; }
 function delete_option($k){unset($GLOBALS['options'][$k]);}
@@ -35,6 +39,14 @@ try {
     if($missing['configured']||$missing['intake_writable'])throw new Exception('Missing configuration not reported');
     $GLOBALS['options']['sbs_google_client_id']='fixture.apps.googleusercontent.com';
     $GLOBALS['options']['sbs_google_client_secret']='fixture-secret';
+    if(!is_wp_error(SBS_Google_Drive::v4_picker_session()))throw new Exception('Unprivileged Picker token exposed');
+    SBS_Auth::$privileged=true;
+    if(!is_wp_error(SBS_Google_Drive::v4_picker_session()))throw new Exception('Wrong Cloud project accepted');
+    $GLOBALS['options']['sbs_google_client_id']='1046651834062-fixture.apps.googleusercontent.com';
+    $picker=SBS_Google_Drive::v4_picker_session();
+    if(is_wp_error($picker)||$picker->data!==array('access_token'=>'test','app_id'=>'1046651834062','folder_id'=>SBS_Google_Drive::V4_INTAKE_FOLDER))throw new Exception('Picker response contains wrong data');
+    if(strpos($picker->headers['Cache-Control']??'','no-store')===false)throw new Exception('Picker token cache allowed');
+    if(strpos(json_encode($picker),'fixture-secret')!==false||isset($picker->data['refresh_token']))throw new Exception('Long-lived credentials exposed');
     $ready=SBS_Google_Drive::v4_connection_check();
     if(!$ready['configured']||!$ready['connected']||!$ready['intake_writable']||!$ready['archive_writable'])throw new Exception('Existing connection not verified');
     if(strpos(json_encode($ready),'fixture-secret')!==false)throw new Exception('Secret exposed');
