@@ -4,11 +4,32 @@ if (!defined('ABSPATH')) { exit; }
 /** Server-only Google authentication and verified direct artwork transfer. */
 final class SBS_Google_Drive
 {
+    // Owner-approved permanent destination; never redirect an export silently.
+    const V4_INTAKE_FOLDER = '1TYZWbDSIGtYmjELVJWkKtZ96SybZ-8fz';
+
+    // Only the dedicated, privileged Picker page requests a short-lived access
+    // token. Never return the client secret or refresh token.
+    public static function v4_picker_session()
+    {
+        if (!SBS_Auth::is_authenticated() || !SBS_Auth::is_update_authenticated() || !is_ssl()) {
+            return new WP_Error('picker_auth', 'Unlock Studio updates to authorise the intake folder.', array('status'=>403));
+        }
+        if (!preg_match('/^(1046651834062)-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/D', self::client_id(), $m)) {
+            return new WP_Error('picker_project', 'The connected Google application must be the existing Smutty Studio project.', array('status'=>409));
+        }
+        $token = self::access_token();
+        if (is_wp_error($token)) { return $token; }
+        $response = rest_ensure_response(array('access_token'=>$token,'app_id'=>$m[1],'folder_id'=>self::V4_INTAKE_FOLDER));
+        $response->header('Cache-Control','private, no-store, max-age=0');
+        $response->header('Pragma','no-cache');
+        return $response;
+    }
+
     // No credentials, tokens, or provider response bodies leave this check.
     public static function v4_connection_check()
     {
         $status = self::status();
-        $intake = (string) get_option('sbs_v4_intake_folder', '');
+        $intake = self::V4_INTAKE_FOLDER;
         $result = array('configured' => $status['configured'], 'connected' => $status['connected'],
             'intake_folder' => $intake, 'intake_writable' => false, 'archive_writable' => false);
         if (!$status['configured']) {
@@ -39,8 +60,8 @@ final class SBS_Google_Drive
     public static function v4_set_intake($request)
     {
         $id = $request->get_param('folder_id');
-        if (!is_string($id) || !preg_match('/^[A-Za-z0-9_-]{1,200}$/D', $id)) {
-            return new WP_Error('mockup_drive_folder', 'Enter the approved Google Drive folder ID.', array('status' => 400));
+        if (!is_string($id) || $id !== self::V4_INTAKE_FOLDER) {
+            return new WP_Error('mockup_drive_folder', 'Only the approved Smutty Bear Product Mockups — Intake folder is permitted.', array('status' => 400));
         }
         update_option('sbs_v4_intake_folder', $id, false);
         return self::v4_connection_check();
@@ -48,7 +69,7 @@ final class SBS_Google_Drive
 
     public static function save_v4_preview($path, $name)
     {
-        $intake = (string) get_option('sbs_v4_intake_folder', '');
+        $intake = self::V4_INTAKE_FOLDER;
         if (!preg_match('/^[A-Za-z0-9_-]+$/D', $intake)) {
             return new WP_Error('mockup_drive_folder', 'Set the mock-up intake folder in Studio settings before sending files.', array('status' => 400));
         }
@@ -57,7 +78,7 @@ final class SBS_Google_Drive
         $folder = self::api('GET', 'https://www.googleapis.com/drive/v3/files/' . rawurlencode($intake) . '?fields=id,mimeType,trashed,capabilities(canAddChildren)&supportsAllDrives=true', $token);
         if (is_wp_error($folder)) { return $folder; }
         $meta = json_decode(wp_remote_retrieve_body($folder), true);
-        if (wp_remote_retrieve_response_code($folder) !== 200 || !empty($meta['trashed']) || ($meta['mimeType'] ?? '') !== 'application/vnd.google-apps.folder' || empty($meta['capabilities']['canAddChildren'])) {
+        if (wp_remote_retrieve_response_code($folder) !== 200 || ($meta['id'] ?? '') !== $intake || !empty($meta['trashed']) || ($meta['mimeType'] ?? '') !== 'application/vnd.google-apps.folder' || empty($meta['capabilities']['canAddChildren'])) {
             return new WP_Error('mockup_drive_access', 'Studio cannot write to the Product Mockups intake folder. Check its Google Drive connection and folder access.', array('status' => 403));
         }
         $bytes = file_get_contents($path);
