@@ -48,6 +48,7 @@ class SBS_Storage {
 }
 
 wp_mkdir_p(ABSPATH . 'wp-admin/includes');
+file_put_contents(ABSPATH . 'wp-admin/includes/file.php', "<?php // WordPress filesystem API test stub.\n");
 file_put_contents(ABSPATH . 'wp-admin/includes/plugin.php', "<?php // WordPress plugin API test stub.\n");
 wp_mkdir_p(SBS_PLUGIN_DIR);
 wp_mkdir_p(WP_PLUGIN_DIR . '/smutty-bear-studio');
@@ -121,6 +122,19 @@ try {
     $bad->addFromString('smutty-bear-studio/../outside.php', 'bad'); $bad->close();
     $invalid = SBS_Updater::rollback(basename($bad_path));
     check_test(is_wp_error($invalid), 'Unsafe backup was not rejected.');
+    // Retain the exact named recovery backups outside the normal rotating window.
+    $names = array('smutty-bear-studio-0.11.14-20261214-211133.zip', 'smutty-bear-studio-0.11.14-20261214-211303.zip');
+    foreach ($names as $name) {
+        $p = SBS_Storage::base_dir() . '/updates/backups/' . $name;
+        copy($backup, $p);
+        touch($p, 1000000000);
+    }
+    $prune = new ReflectionMethod('SBS_Updater', 'prune_backups');
+    $prune->setAccessible(true);
+    $prune->invoke(null);
+    foreach ($names as $name) {
+        check_test(is_file(SBS_Storage::base_dir() . '/updates/backups/' . $name), 'Named recovery backup was pruned.');
+    }
     echo "Updater rollback regression tests passed.\n";
 } finally {
     $remove = function ($path) use (&$remove) {

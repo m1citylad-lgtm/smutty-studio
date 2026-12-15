@@ -3,7 +3,7 @@
  * Plugin Name: Smutty Bear Creative Studio
  * Plugin URI: https://smuttybear.com/
  * Description: A private, reference-grounded character image and merchandise design studio.
- * Version: 0.11.15
+ * Version: 0.11.16
  * Requires at least: 5.8.17
  * Requires PHP: 7.4
  * Author: Smutty Bear
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('SBS_VERSION', '0.11.15');
+define('SBS_VERSION', '0.11.16');
 define('SBS_DB_VERSION', '2');
 define('SBS_PLUGIN_FILE', __FILE__);
 define('SBS_PLUGIN_DIR', plugin_dir_path(__FILE__));
@@ -46,6 +46,9 @@ require_once SBS_PLUGIN_DIR . 'includes/class-sbs-google-drive.php';
 require_once SBS_PLUGIN_DIR . 'includes/class-sbs-finishing-catalogue.php';
 require_once SBS_PLUGIN_DIR . 'includes/class-sbs-admin.php';
 require_once SBS_PLUGIN_DIR . 'includes/class-sbs-plugin.php';
+require_once SBS_PLUGIN_DIR . 'includes/class-sbs-v4-asset-import.php';
+require_once SBS_PLUGIN_DIR . 'includes/class-sbs-mockups-v4.php';
+SBS_Mockups_V4::boot();
 
 register_activation_hook(__FILE__, array('SBS_Plugin', 'activate'));
 register_deactivation_hook(__FILE__, array('SBS_Plugin', 'deactivate'));
