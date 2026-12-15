@@ -6,6 +6,33 @@
     const download = document.getElementById('sbs-v4-download-button');
     const design = document.getElementById('sbs-v4-design-name');
     const status = document.getElementById('sbs-v4-drive-status');
+    const setup = document.getElementById('sbs-v4-drive-setup');
+    if (setup) {
+        const saveFolder = document.getElementById('sbs-v4-intake-save');
+        const checkConnection = document.getElementById('sbs-v4-drive-check');
+        const input = document.getElementById('sbs-v4-intake-id');
+        const report = document.getElementById('sbs-v4-setup-status');
+        async function check(save) {
+            if (saveFolder.disabled || checkConnection.disabled) return;
+            saveFolder.disabled = checkConnection.disabled = true;
+            report.textContent = 'Checking existing Google connection…';
+            try {
+                const headers = {'X-SBS-Request':'studio'};
+                const options = {method:save?'POST':'GET', credentials:'same-origin', cache:'no-store', headers};
+                if (save) {
+                    headers['Content-Type']='application/json';
+                    options.body=JSON.stringify({folder_id:input.value.trim()});
+                }
+                const response = await fetch(save?setup.dataset.intake:setup.dataset.check,options);
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || 'Unlock Studio updates and try again.');
+                report.textContent = data.message + (data.configured && data.connected ? ' Existing artwork archive: ' + (data.archive_writable?'accessible.':'not verified.') : '');
+            } catch (error) { report.textContent = error.message || 'Connection check failed.'; }
+            finally { saveFolder.disabled = checkConnection.disabled = false; }
+        }
+        saveFolder.addEventListener('click', () => check(true));
+        checkConnection.addEventListener('click', () => check(false));
+    }
     async function capture() {
         const designName = design.value.trim().replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
         if (!designName) throw new Error('Enter an artwork name or code first.');
