@@ -11,3 +11,7 @@ Important bootstrap: the installed 0.11.17 code executes before the incoming upd
 Accept only after signed release checks pass, live version advances, the existing 65 workspaces/settings and V4 assets remain intact, and the next feed operation is tested. Protect the recovery backups as required by current retention rules. Keep all Google credentials, OAuth scope, production status and fixed intake destination unchanged. Complete real folder authorisation/transfer and hosted security checks separately. No live installation made by this source update.
 
 References: https://developer.wordpress.org/reference/functions/wp_tempnam/ and https://developer.wordpress.org/advanced-administration/upgrade/upgrading/.
+
+## WP Pusher deployment retry — 16 December 2026
+
+Owner reports a WordPress setting has been corrected and requests a retry of automatic deployment. Re-trigger the main-branch push using this documentation-only commit; installed software target remains 0.11.20. No functional changes, no new version, no manual ZIP installation. Confirm the live Studio header after delivery. GitHub webhook delivery and live WordPress version require separate verification.
