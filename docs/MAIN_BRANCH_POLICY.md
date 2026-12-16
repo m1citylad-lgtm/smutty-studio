@@ -1,0 +1,3 @@
+# Main branch completion policy
+
+Owner instruction, 16 December 2026: all completed GitHub updates must be on main. Prefer direct main updates where safe and permitted. Temporary branches may be used for necessary validation, but merge validated changes into main before reporting completion. Never leave completed updates unmerged. Preserve required tests, security, backup and deployment safeguards. If blocked, explicitly report the blocker and outstanding branch. Verify main after each merge; distinguish source updates from confirmed live deployment. Do not blindly merge obsolete or conflicting historical branches; reconcile them against main first.
