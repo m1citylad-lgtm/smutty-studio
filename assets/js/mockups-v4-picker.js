@@ -3,6 +3,7 @@
     const box = document.getElementById('sbs-picker');
     if (!box) return;
     const button = document.getElementById('picker-open');
+    const checkButton = document.getElementById('picker-check');
     const keyField = document.getElementById('picker-key');
     const status = document.getElementById('picker-status');
     let loading;
@@ -24,11 +25,32 @@
         if (!response.ok) throw new Error(data.message || 'Studio connection check failed.');
         return data;
     }
+    function busy(value) { button.disabled = checkButton.disabled = value; }
+    async function verify(retry) {
+        let result;
+        for (let attempt=0; attempt < (retry ? 3 : 1); attempt++) {
+            if (attempt) await new Promise(resolve => setTimeout(resolve, attempt * 1200));
+            result = await request(box.dataset.check, 'GET');
+            if (result.intake_writable || !result.connected || !result.configured) break;
+        }
+        status.textContent = result.intake_writable
+            ? 'Folder write access verified. Return to Studio and send a mock-up to confirm an actual upload.'
+            : result.message || 'Google has not confirmed write access. Select the approved folder.';
+        if (result.intake_writable) keyField.value = '';
+    }
+    checkButton.addEventListener('click', async function () {
+        if (button.disabled) return;
+        busy(true);
+        status.textContent = 'Checking existing access…';
+        try { await verify(false); }
+        catch (error) { status.textContent = error.message || 'Folder verification failed.'; }
+        finally { busy(false); }
+    });
     button.addEventListener('click', async function () {
         if (button.disabled) return;
         const key = keyField.value.trim();
         if (!/^AIza[A-Za-z0-9_-]{20,100}$/.test(key)) { status.textContent = 'Enter the existing Picker browser API key, not the client secret.'; return; }
-        button.disabled = true;
+        busy(true);
         status.textContent = 'Opening Google folder selection…';
         try {
             await loadPicker();
@@ -36,8 +58,13 @@
             const expected = session.folder_id;
             const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
                 .setIncludeFolders(true).setSelectFolderEnabled(true);
+            // Present the known folder directly, without requiring a long Drive search.
+            const approved = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
+                .setIncludeFolders(true).setSelectFolderEnabled(true).setFileIds(expected);
+            const shared = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
+                .setIncludeFolders(true).setSelectFolderEnabled(true).setEnableDrives(true);
             const picker = new google.picker.PickerBuilder()
-                .addView(view).setOAuthToken(session.access_token)
+                .addView(approved).addView(view).addView(shared).setOAuthToken(session.access_token)
                 .setDeveloperKey(key).setAppId(session.app_id)
                 .setOrigin(window.location.origin)
                 .setTitle('Select Product Mockups — Intake')
@@ -45,7 +72,7 @@
                     const action = data[google.picker.Response.ACTION];
                     if (action === google.picker.Action.CANCEL) {
                         status.textContent = 'Cancelled. The fixed destination is unchanged.';
-                        button.disabled = false;
+                        busy(false);
                     } else if (action === google.picker.Action.PICKED) {
                         try {
                             const docs = data[google.picker.Response.DOCUMENTS] || [];
@@ -54,16 +81,12 @@
                                 return;
                             }
                             status.textContent = 'Checking access to the approved folder…';
-                            const result = await request(box.dataset.check, 'GET');
-                            status.textContent = result.intake_writable
-                                ? 'Folder authorised. Return to Studio and test an export. Future exports use this folder automatically.'
-                                : 'Google has not confirmed write access. Check the selected account and folder permissions.';
-                            if (result.intake_writable) keyField.value = '';
+                            await verify(true);
                         } catch (error) { status.textContent = error.message || 'Folder verification failed.'; }
-                        finally { button.disabled = false; }
-                    } else if (action === 'error') {
-                        status.textContent = 'Google Picker reported an error. Check the existing browser key restrictions.';
-                        button.disabled = false;
+                        finally { busy(false); }
+                    } else if (action === 'error' || action === google.picker.Action.ERROR) {
+                        status.textContent = 'Google Picker could not open the folder. In Google Cloud, the existing browser key must allow https://intranet.smuttybear.com/* and Google Picker API. Then retry.';
+                        busy(false);
                     }
                 }).build();
             // Do not retain a token or browser key in application storage.
@@ -71,7 +94,7 @@
             picker.setVisible(true);
         } catch (error) {
             status.textContent = error.message || 'Could not open Google Picker.';
-            button.disabled = false;
+            busy(false);
         }
     });
 }());

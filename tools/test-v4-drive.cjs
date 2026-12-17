@@ -14,7 +14,7 @@ async function check(options = {}) {
     const canvas = {toBlob: cb => { if(options.changed) garment.value='other'; cb(new Blob(['fake png'], {type:'image/png'})); }};
     const ids = {'out':canvas,'save':save,'garment':garment};
     const frame = {contentDocument:{getElementById: id => ids[id]}};
-    const context = {document:{getElementById: id => ({'sbs-v4-drive-export':box,'sbs-v4-drive-button':button,'sbs-v4-download-button':download,'sbs-v4-design-name':design,'sbs-v4-drive-status':status}[id]),querySelector:()=>frame,createElement:()=>({click:()=>{clicked=true;},remove:()=>{}}),body:{appendChild:()=>{}}},FormData,Blob,URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:()=>{}},setTimeout:()=>{},fetch:async (url, args) => {call={url,args};return {ok:!options.failure,json:async()=>options.failure?{message:'Drive access denied'}:{saved:true,name:'preview.png'}};}};
+    const context = {document:{getElementById: id => ({'sbs-v4-drive-export':box,'sbs-v4-drive-button':button,'sbs-v4-download-button':download,'sbs-v4-design-name':design,'sbs-v4-drive-status':status}[id]),querySelector:()=>frame,createElement:()=>({click:()=>{clicked=true;},remove:()=>{}}),body:{appendChild:()=>{}}},FormData,Blob,URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:()=>{}},setTimeout:()=>{},fetch:async (url, args) => {call={url,args};return {ok:!options.failure,json:async()=>options.failure?{message:'Drive access denied'}:options.unverified?{saved:true,name:'preview.png'}:{saved:true,file_id:'verified-id',name:'preview.png'}};}};
     vm.runInNewContext(script, context);
     if (options.download) await onDownload(); else await onClick();
     return {status:status.textContent,button,call,clicked};
@@ -63,6 +63,8 @@ async function setupCheck(save, denied=false) {
     r=await check({failure:true});
     assert.equal(r.status,'Drive access denied');
     assert.equal(r.button.disabled,false);
+    r=await check({unverified:true});
+    assert.match(r.status,/did not confirm/);
     r=await check({changed:true});
     assert.match(r.status,/preview changed/);
     assert.equal(r.call,undefined);

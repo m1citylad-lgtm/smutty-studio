@@ -46,14 +46,27 @@ final class SBS_Google_Drive
             return $result;
         }
         $result['archive_writable'] = !is_wp_error(self::checked_folder($token));
+        $result['intake_http_status'] = null;
         if (preg_match('/^[A-Za-z0-9_-]{1,200}$/D', $intake)) {
             $folder = self::api('GET', 'https://www.googleapis.com/drive/v3/files/' . rawurlencode($intake) . '?fields=id,mimeType,trashed,capabilities(canAddChildren)&supportsAllDrives=true', $token);
-            if (!is_wp_error($folder) && wp_remote_retrieve_response_code($folder) === 200) {
+            if (!is_wp_error($folder)) { $result['intake_http_status'] = (int) wp_remote_retrieve_response_code($folder); }
+            if ($result['intake_http_status'] === 200) {
                 $meta = json_decode(wp_remote_retrieve_body($folder), true);
                 $result['intake_writable'] = ($meta['id'] ?? '') === $intake && empty($meta['trashed']) && ($meta['mimeType'] ?? '') === 'application/vnd.google-apps.folder' && !empty($meta['capabilities']['canAddChildren']);
             }
         }
         $result['message'] = $result['intake_writable'] ? 'Mock-up intake folder access verified. A real upload is still required.' : ($intake === '' ? 'Set the approved mock-up intake folder.' : 'The existing Google connection cannot write to the intake folder. Check account and folder authorisation.');
+        if (!$result['intake_writable']) {
+            if (in_array($result['intake_http_status'], array(403, 404), true)) {
+                $result['message'] = 'Google has not granted this Studio application access to the approved folder. Use Authorise existing intake folder and select Product Mockups — Intake in the connected Smutty Bear account.';
+            } elseif ($result['intake_http_status'] === 200) {
+                $result['message'] = 'Google can see the approved folder but does not allow adding files. Check its folder permissions in the connected Smutty Bear account.';
+            } elseif ($result['intake_http_status'] === 401) {
+                $result['message'] = 'Google rejected the current sign-in. Reconnect the existing Smutty Bear account in Finishing.';
+            } else {
+                $result['message'] = 'Google folder verification is unavailable. Retry the connection check.';
+            }
+        }
         return $result;
     }
 
@@ -79,7 +92,7 @@ final class SBS_Google_Drive
         if (is_wp_error($folder)) { return $folder; }
         $meta = json_decode(wp_remote_retrieve_body($folder), true);
         if (wp_remote_retrieve_response_code($folder) !== 200 || ($meta['id'] ?? '') !== $intake || !empty($meta['trashed']) || ($meta['mimeType'] ?? '') !== 'application/vnd.google-apps.folder' || empty($meta['capabilities']['canAddChildren'])) {
-            return new WP_Error('mockup_drive_access', 'Studio cannot write to the Product Mockups intake folder. Check its Google Drive connection and folder access.', array('status' => 403));
+            return new WP_Error('mockup_drive_access', 'Not saved: Studio cannot write to Product Mockups — Intake. Use Check or authorise Google Drive intake beneath the export button. Your mock-up is still available for device download.', array('status' => 403));
         }
         $bytes = file_get_contents($path);
         if (!is_string($bytes)) { return new WP_Error('mockup_read_failed', 'Could not read the preview PNG.', array('status' => 500)); }

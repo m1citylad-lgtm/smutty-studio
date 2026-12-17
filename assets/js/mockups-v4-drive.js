@@ -73,7 +73,7 @@
             status.textContent = 'Sending to Google Drive…';
             const response = await fetch(box.dataset.endpoint, {method:'POST', credentials:'same-origin', headers:{'X-SBS-Request':'studio'}, body:form});
             const data = await response.json();
-            if (!response.ok || !data.saved) throw new Error(data.message || 'Could not save the mock-up to Drive.');
+            if (!response.ok || data.saved !== true || !data.file_id || !data.name) throw new Error(data.message || 'Drive did not confirm the saved mock-up.');
             status.textContent = 'Saved and verified in Product Mockups — Intake: ' + data.name;
         } catch (error) {
             status.textContent = error.message || 'Could not save the mock-up. Please retry.';
