@@ -44,7 +44,7 @@ assert.match(template, /Red = opaque · Amber = partial alpha · Green = transpa
 assert.match(theme, /\.sbs-transparency-label\{[^}]*color:#fff/);
 assert.match(theme, /\.sbs-transparency-indicator\[data-state="opaque"\].*#d32f2f/);
 
-assert.match(plugin, /Version: 0\.11\.22\b/);
+assert.match(plugin, /Version: 0\.11\.23\b/);
 assert.match(template, /id="sbs-af-clear"/);
 assert.match(template, /id="sbs-af-correction-help"/);
 assert.match(template, /id="sbs-af-correction-open-spinner"/);
@@ -61,7 +61,7 @@ assert.match(finishing, /function render\(\)[\s\S]*?stageRunState=\{\};renderedW
 assert.match(finishing, /el\('sbs-af-clear'\)\.addEventListener/);
 assert.match(finishing, /savedUiState\.workspace='';savedUiState\.checks=\{\}/);
 
-assert.match(plugin, /define\('SBS_VERSION', '0\.11\.22'\)/);
+assert.match(plugin, /define\('SBS_VERSION', '0\.11\.23'\)/);
 assert.match(template, /id="sbs-af-seam-review"/);
 assert.match(template, /no AI credits/);
 assert.match(finishing, /function analyzeSeams\(/);
@@ -413,3 +413,11 @@ assert.doesNotMatch(formatError('<a href="https://private.example/key">secret</a
 assert.equal(formatError('Workspace changed. Refresh before retrying.'),'Workspace changed. Refresh before retrying.');
 
 assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname,'../templates/studio.php'),'utf8'),/wp_print_scripts\(array\([^;]*'sbs-treatment'/,'Live template must print the treatment controller');
+
+// Login: never reload an expired workspace or a login whose session cookie was rejected.
+const loginHandler = studio.slice(studio.indexOf('    function bindLogin()'), studio.indexOf('    function bindPrimaryTabs()'));
+assert.match(loginHandler, /return api\('auth\/me'\)/);
+assert.match(loginHandler, /if \(!session\.authenticated\) \{ throw new Error/);
+const bootstrapHandler = studio.slice(studio.indexOf('    function loadBootstrap()'), studio.indexOf('    function renderPackOptions()'));
+assert.match(bootstrapHandler, /error\.code === 'studio_auth_required'\) \{ showSessionExpired\(\)/);
+assert.doesNotMatch(bootstrapHandler, /window\.location\.reload\(/);

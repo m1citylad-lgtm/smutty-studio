@@ -45,7 +45,7 @@
             return response.text().then(function (text) {
                 var data;
                 try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { message: text || 'Unexpected server response.' }; }
-                if (!response.ok) { if (response.status === 401 && data.code === 'studio_auth_required') { showSessionExpired(); } throw new Error(data.message || 'Request failed.'); }
+                if (!response.ok) { if (response.status === 401 && data.code === 'studio_auth_required') { showSessionExpired(); } var error = new Error(data.message || 'Request failed.'); error.code = data.code; throw error; }
                 return data;
             });
         });
@@ -59,16 +59,18 @@
         if (!form) { return; }
         form.addEventListener('submit', function (event) {
             event.preventDefault();
-            var message = form.querySelector('.sbs-form-message');
+            var message = form.querySelector('.sbs-form-message'), button = form.querySelector('button[type="submit"]');
+            if (button.disabled) { return; }
+            buttonBusy(button, true);
             message.textContent = 'Checking…';
             post('auth/login', { password: form.password.value, adult_confirmed: form.adult_confirmed.checked }).then(function () {
-                el('sbs-login').hidden = true;
-                el('sbs-workspace').hidden = false;
-                el('sbs-primary-nav').hidden = false;
-                el('sbs-guide-open').hidden = false;
-                message.textContent = '';
+                // The cookie must work on a separate request before refreshing the page.
+                return api('auth/me');
+            }).then(function (session) {
+                if (!session.authenticated) { throw new Error('The password was accepted, but the Studio session could not be established. Check whether browser cookies are allowed, then try again.'); }
+                message.textContent = 'Signed in. Opening your saved workspace…';
                 window.location.reload();
-            }).catch(function (error) { message.textContent = error.message; });
+            }).catch(function (error) { message.textContent = error.message; }).finally(function () { buttonBusy(button, false); });
         });
     }
 
@@ -122,7 +124,7 @@
             if (data.active_jobs && data.active_jobs.length) { trackJobs(data.active_jobs); }
             if (!state.providers.openai) { showMessage('OpenAI is not configured yet. An administrator can add the API key in the Settings tab.', true); }
         }).catch(function (error) {
-            if (/authentication/i.test(error.message)) { window.location.reload(); } else { showMessage(error.message, true); }
+            if (error.code === 'studio_auth_required') { showSessionExpired(); } else { showMessage(error.message, true); }
         });
     }
 
